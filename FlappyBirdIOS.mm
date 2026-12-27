@@ -54,47 +54,8 @@ static UIColor *accentCyan(void) {
     return [UIColor colorWithRed:0.39f green:0.84f blue:1.0f alpha:1.0f];
 }
 
-static UIColor *accentViolet(void) {
-    return [UIColor colorWithRed:0.66f green:0.55f blue:1.0f alpha:1.0f];
-}
-
-static NSArray<UIColor *> *rainbowColors(void) {
-    return @[
-        [UIColor colorWithRed:1.00f green:0.28f blue:0.35f alpha:1.0f],
-        [UIColor colorWithRed:1.00f green:0.58f blue:0.20f alpha:1.0f],
-        [UIColor colorWithRed:0.98f green:0.92f blue:0.28f alpha:1.0f],
-        [UIColor colorWithRed:0.35f green:0.92f blue:0.50f alpha:1.0f],
-        [UIColor colorWithRed:0.30f green:0.70f blue:1.00f alpha:1.0f],
-        [UIColor colorWithRed:0.58f green:0.45f blue:1.00f alpha:1.0f],
-        [UIColor colorWithRed:0.92f green:0.42f blue:0.90f alpha:1.0f],
-    ];
-}
-
-// The panel rules/separator use a green-free ramp so the lower-left edge does
-// not read as a solid green bar. The FAB/progress bars keep the full palette.
-static NSArray<UIColor *> *rainbowColorsNoGreen(void) {
-    return @[
-        [UIColor colorWithRed:1.00f green:0.28f blue:0.35f alpha:1.0f],
-        [UIColor colorWithRed:1.00f green:0.58f blue:0.20f alpha:1.0f],
-        [UIColor colorWithRed:0.98f green:0.92f blue:0.28f alpha:1.0f],
-        [UIColor colorWithRed:0.30f green:0.70f blue:1.00f alpha:1.0f],
-        [UIColor colorWithRed:0.58f green:0.45f blue:1.00f alpha:1.0f],
-        [UIColor colorWithRed:0.92f green:0.42f blue:0.90f alpha:1.0f],
-    ];
-}
-
-static CGPathRef roundedRectPath(CGRect rect, CGFloat radius) {
-    return [UIBezierPath bezierPathWithRoundedRect:rect
-                                   byRoundingCorners:(UIRectCornerAllCorners)
-                                     cornerRadii:CGSizeMake(radius, radius)].CGPath;
-}
-
 static BOOL reduceMotion(void) {
     return UIAccessibilityIsReduceMotionEnabled();
-}
-
-static BOOL reduceTransparency(void) {
-    return UIAccessibilityIsReduceTransparencyEnabled();
 }
 
 // ---------------------------------------------------------------- state
