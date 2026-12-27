@@ -14,6 +14,7 @@
 #import <QuartzCore/CoreAnimation.h>
 #import <dispatch/dispatch.h>
 #import <objc/runtime.h>
+#import <SpriteKit/SpriteKit.h>
 
 // ---------------------------------------------------------------- preferences
 
@@ -58,6 +59,7 @@ static UILabel *g_status = nil;
 static UIButton *g_minimize = nil;
 static UIView *g_rows[4] = {0, 0, 0, 0};
 static NSString *g_keys[4] = {@"noPipes", @"highScore", @"infiniteScore", @"godMode"};
+static NSString *g_names[4] = {@"No Pipes", @"High Score", @"Infinite Score", @"God Mode"};
 static NSTimer *g_titleTimer = nil;
 static CGFloat g_phase = 0.0f;
 static CGFloat g_hue = 0.0f;
@@ -121,36 +123,98 @@ static void applyNoPipes(void) {
     setStatus(@"atlas.txt not writable - needs a patched IPA");
 }
 
-static void applyHighScore(void) {
-    NSArray *dirs = @[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,
-                                                          NSUserDomainMask, YES),
-                      NSTemporaryDirectory()];
-    for (NSString *dir in dirs) {
-        NSString *path = [dir stringByAppendingPathComponent:@"score.dat"];
-        if (![[NSFileManager defaultManager] isWritableFileAtPath:path]) continue;
-        NSMutableData *data = [NSMutableData dataWithLength:4];
-        unsigned char head[4] = {0x9B, 0x00, 0x00, 0x00};
-        [data replaceBytesInRange:NSMakeRange(0, 4) withBytes:head];
-        [data writeToFile:path atomically:YES];
-        setStatus(@"high score patched (score.dat)");
-        return;
+static SKView *findSKView(UIView *view) {
+    if ([view isKindOfClass:[SKView class]]) return (SKView *)view;
+    for (UIView *sub in view.subviews) {
+        SKView *v = findSKView(sub);
+        if (v) return v;
     }
-    setStatus(@"score.dat not found");
+    return nil;
+}
+
+static void walkNode(SKNode *node, void (^block)(SKNode *)) {
+    block(node);
+    for (NSInteger i = 0; i < node.children.count; i++) {
+        walkNode(node.children[i], block);
+    }
+}
+
+static void applySceneCheats(void) {
+    SKView *view = findSKView(g_window);
+    if (!view || !view.scene) return;
+    SKScene *scene = view.scene;
+    CGFloat midY = scene.frame.midY;
+    walkNode(scene, ^(SKNode *node) {
+        if (![node isKindOfClass:[SKSpriteNode class]]) return;
+        BOOL pipe = NO;
+        if (node.name.length > 0) pipe = [node.name containsString:@"Pipe"];
+        if (!pipe && node.physicsBody) pipe = (node.physicsBody.categoryBitMask & 4) != 0;
+        if (pipe) {
+            if (toggleOn(@"noPipes")) {
+                node.alpha = 0.0f;
+                node.physicsBody = nil;
+            } else if (toggleOn(@"godMode")) {
+                if (node.physicsBody) node.physicsBody.collisionBitMask = 0;
+            }
+        }
+        if (toggleOn(@"infiniteScore") && [node isKindOfClass:[SKLabelNode class]]) {
+            SKLabelNode *label = (SKLabelNode *)node;
+            NSString *t = label.text ?: @"";
+            BOOL numeric = t.length > 0 && t.length <= 6;
+            for (NSUInteger i = 0; i < t.length && numeric; i++) {
+                unichar c = [t characterAtIndex:i];
+                if (c < '0' || c > '9') numeric = NO;
+            }
+            if (numeric && label.position.y > midY) label.text = @"INF";
+        }
+    });
+}
+
+static NSTimer *g_cheatTimer = nil;
+
+static void startCheatTimer(void) {
+    if (g_cheatTimer) return;
+    g_cheatTimer = [NSTimer scheduledTimerWithTimeInterval:0.4f repeats:YES block:^(NSTimer *timer) {
+        applySceneCheats();
+    }];
+}
+
+static void applyHighScore(void) {
+    [[NSUserDefaults standardUserDefaults] setInteger:999999999 forKey:@"bestScore"];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+    setStatus(@"high score set (bestScore)");
 }
 
 static void applyToggle(NSInteger index) {
     switch (index) {
         case 0:
-            if (toggleOn(@"noPipes")) applyNoPipes();
+            if (toggleOn(@"noPipes")) {
+                applyNoPipes();
+                startCheatTimer();
+            } else {
+                setStatus(@"pipes restored");
+            }
             break;
         case 1:
             if (toggleOn(@"highScore")) applyHighScore();
             break;
         case 2:
-            setStatus(@"infinite score: hook required for your build");
+            if (toggleOn(@"infiniteScore")) {
+                [[NSUserDefaults standardUserDefaults] setInteger:999999999 forKey:@"bestScore"];
+                [[NSUserDefaults standardUserDefaults] synchronize];
+                startCheatTimer();
+                setStatus(@"infinite score: top labels locked");
+            } else {
+                setStatus(@"infinite score off");
+            }
             break;
         case 3:
-            setStatus(@"god mode: hook required for your build");
+            if (toggleOn(@"godMode")) {
+                startCheatTimer();
+                setStatus(@"god mode: pipes pass-through");
+            } else {
+                setStatus(@"god mode off");
+            }
             break;
     }
 }
@@ -369,6 +433,7 @@ static void buildPanel(void) {
         label.textColor = [UIColor colorWithRed:0.94 green:0.95 blue:0.98 alpha:1.0];
         label.textAlignment = NSTextAlignmentLeft;
         label.numberOfLines = 1;
+        label.text = g_names[i];
 
         UISwitch *sw = [[UISwitch alloc] initWithFrame:CGRectMake(0, 12, 60, 32)];
         sw.tintColor = accentCyan();
@@ -394,6 +459,43 @@ static void buildPanel(void) {
     layoutPanel();
 }
 
+static UIImage *makeBirdImage(void) {
+    CGSize size = CGSizeMake(56, 56);
+    UIGraphicsBeginImageContextWithOptions(size, NO, 0);
+    CGContextRef ctx = UIGraphicsGetCurrentContext();
+
+    CGFloat locations[] = {0.0f, 1.0f};
+    CGFloat components[] = {0.35f, 0.75f, 1.0f, 1.0f, 0.65f, 0.45f, 1.0f, 1.0f};
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGGradientRef grad = CGGradientCreateColors(space, components, locations, 2);
+    CGContextDrawRadialGradient(ctx, grad, CGPointMake(28, 28), 6, CGPointMake(28, 28), 32, 0);
+    CGGradientRelease(grad);
+    CGColorSpaceRelease(space);
+
+    CGContextSetFillColorWithColor(ctx, [UIColor whiteColor].CGColor);
+    CGContextBeginPath(ctx);
+    CGContextAddEllipseInRect(ctx, CGRectMake(13, 21, 30, 18));
+    CGContextFillPath(ctx);
+
+    CGContextBeginPath(ctx);
+    CGContextMoveToPoint(ctx, 20, 28);
+    CGContextAddLineToPoint(ctx, 34, 22);
+    CGContextAddLineToPoint(ctx, 34, 34);
+    CGContextClosePath(ctx);
+    CGContextFillPath(ctx);
+
+    CGContextBeginPath(ctx);
+    CGContextMoveToPoint(ctx, 40, 26);
+    CGContextAddLineToPoint(ctx, 50, 29);
+    CGContextAddLineToPoint(ctx, 40, 32);
+    CGContextClosePath(ctx);
+    CGContextFillPath(ctx);
+
+    UIImage *img = UIGraphicsGetImageFromCurrentImageContext();
+    UIGraphicsEndImageContext();
+    return img;
+}
+
 static void buildFab(void) {
     g_fab = [[UIButton alloc] initWithFrame:CGRectMake(0, 0, 56, 56)];
     g_fab.layer.cornerRadius = 28.0f;
@@ -410,9 +512,9 @@ static void buildFab(void) {
     g_fabGradient.frame = g_fab.bounds;
     [g_fab.layer addSublayer:g_fabGradient];
 
-    [g_fab setTitle:@"A" forState:UIControlStateNormal];
-    g_fab.titleLabel.font = [UIFont boldSystemFontOfSize:22.0f];
-    g_fab.titleLabel.textColor = [UIColor whiteColor];
+    [g_fab setImage:makeBirdImage() forState:UIControlStateNormal];
+    [g_fab setImage:makeBirdImage() forState:UIControlStateHighlighted];
+    g_fab.adjustsImageWhenHighlighted = NO;
 
     CABasicAnimation *pulse = [CABasicAnimation animationWithKeyPath:@"transform.scale"];
     pulse.toValue = @1.06f;
