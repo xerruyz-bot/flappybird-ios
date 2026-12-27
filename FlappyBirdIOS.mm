@@ -105,6 +105,7 @@ static UIButton *g_fab = nil;
 static CAGradientLayer *g_fabGradient = nil;
 static UILabel *g_titleLabel = nil;
 static UIView *g_titleRow = nil;
+static UIView *g_titleMark = nil;
 static UILabel *g_status = nil;
 static UIButton *g_minimize = nil;
 static UILabel *g_pill = nil;
@@ -116,6 +117,7 @@ static UIView *g_fabInner = nil;
 static UIView *g_rainbowBorder = nil;
 static CAGradientLayer *g_rainbowGradient = nil;
 static UIView *g_rainbowDivider = nil;
+static CAGradientLayer *g_panelBg = nil;
 static CAGradientLayer *g_dividerGradient = nil;
 static CGFloat g_panelW = 0.0f;
 static CGFloat g_panelH = 0.0f;
@@ -157,14 +159,17 @@ static BOOL g_autoShown = NO;
 static BOOL g_skBackend = NO;
 
 // SK node bookkeeping. We never remove/replace physics bodies: we only clear
-// and restore collisionBitMask, which is a plain property write.
+// and restore collision/contact masks, which are plain property writes.
 #define MAX_SK_NODES 256
 typedef struct {
     SKNode *node;
     BOOL wasHidden;
     BOOL hadPhysics;
     uint32_t collisionWas;
+    uint32_t contactWas;
     BOOL isPipe;
+    BOOL isTrigger;
+    BOOL isBird;
 } SkNodeState;
 
 static SkNodeState g_skNodes[MAX_SK_NODES];
@@ -180,6 +185,11 @@ static BOOL g_scoreLabelManaged = NO;
 #define SCENE_BIRD_OFFSET 0x0e0
 #define SCORE_PIN 2000000000LL
 
+static int64_t readSceneScore(SKScene *scene);
+static void writeSceneScore(SKScene *scene, int64_t value);
+static SKNode *getPipesNode(SKScene *scene);
+static SKSpriteNode *getBirdNode(SKScene *scene);
+
 typedef struct {
     SKSpriteNode *upper;
     SKSpriteNode *lower;
@@ -193,6 +203,7 @@ static NSTimer *g_advTimer = nil;
 static BOOL g_pausedByCheat = NO;
 static BOOL g_pausedWasPaused = NO;
 static int g_advTick = 0;
+static BOOL g_speedWasApplied = NO;
 static int64_t g_savedScore = 0;
 static NSString *g_savedScoreLabel = nil;
 static BOOL g_haveSavedScore = NO;
@@ -234,8 +245,11 @@ static void updateRowAppearance(NSInteger index) {
     if (!g_rows[index]) return;
     BOOL on = toggleOn(g_keys[index]);
     g_rows[index].backgroundColor = on
-        ? [UIColor colorWithRed:0.10 green:0.20 blue:0.28 alpha:0.55]
-        : [UIColor colorWithRed:1 green:1 blue:1 alpha:0.035];
+        ? [UIColor colorWithRed:0.04 green:0.16 blue:0.24 alpha:0.72]
+        : [UIColor colorWithRed:1 green:1 blue:1 alpha:0.03];
+    g_rows[index].layer.borderColor = on
+        ? [UIColor colorWithRed:0.31 green:0.94 blue:1.0 alpha:0.35]
+        : [UIColor colorWithRed:1 green:1 blue:1 alpha:0.05];
     for (UIView *v in g_rows[index].subviews) {
         if ([v isKindOfClass:[UIImageView class]]) {
             UIImageView *iv = (UIImageView *)v;
@@ -293,20 +307,35 @@ static SKView *findSKView(UIView *view) {
     return nil;
 }
 
+static SKView *findSKViewAnywhere(void) {
+    // The game can live in a different UIWindow than the one carrying the
+    // panel (scene transitions, multi-window, a fallback window). Search all
+    // windows so the SpriteKit backend is not latched off by window choice.
+    for (UIWindow *w in [UIApplication sharedApplication].windows) {
+        SKView *v = findSKView(w);
+        if (v) return v;
+    }
+    return nil;
+}
+
 static SKScene *currentScene(void) {
     SKView *v = findSKView(g_window);
+    if (!v) v = findSKViewAnywhere();
     return v ? v.scene : nil;
 }
 
 static BOOL isPipeNode(SKNode *node) {
-    if (![node isKindOfClass:[SKSpriteNode class]] && !node.physicsBody) return NO;
-    if (node.name.length > 0 && [node.name.lowercaseString containsString:@"pipe"]) return YES;
+    if (!node) return NO;
     if (node.physicsBody) {
         uint32_t cat = node.physicsBody.categoryBitMask;
-        // 4 = pipe body, 8 = the score trigger attached to each pipe pair
-        // (an SKNode, not an SKSpriteNode, so it is allowed through here).
-        if ((cat & 4) != 0 || (cat & 8) != 0) return YES;
+        // 4 = pipe body, 8 = the score trigger. Triggers are not pipes and
+        // must stay active for scoring; only category-4 bodies are pipes.
+        if (cat & 8) return NO;
+        if (cat & 4) return YES;
     }
+    if (![node isKindOfClass:[SKSpriteNode class]]) return NO;
+    if (node.name.length > 0 && [node.name.lowercaseString containsString:@"pipe"])
+        return YES;
     return NO;
 }
 
@@ -319,10 +348,36 @@ static BOOL nodeInList(SKNode *node) {
 static void applySkNode(SkNodeState *st) {
     SKNode *node = st->node;
     BOOL hidePipe = toggleOn(kNoPipes) && st->isPipe;
-    BOOL noCollision = (toggleOn(kNoPipes) && st->isPipe) || toggleOn(kGodMode);
+    uint32_t mask = st->collisionWas;
+    BOOL clearCollision = NO;
+
+    if (toggleOn(kGodMode)) {
+        if (st->isBird) {
+            // Dump: the bird is dynamic category 1 with collision/contact 6
+            // (ground bit 2 + pipe bit 4). The score trigger is category 8 with
+            // collision 0 and contact 1. Keep the bird/trigger bits (1|8 = 0x9)
+            // and drop ground/pipe so the contact that calls gameOver cannot
+            // fire; the trigger's own contact 1 still scores.
+            mask = 0x9u;
+        } else if (!st->isTrigger) {
+            // Obstacle bodies (pipes/ground/other) stop colliding and testing.
+            clearCollision = YES;
+        }
+        // Triggers: leave their masks untouched.
+    } else if (toggleOn(kNoPipes) && st->isPipe) {
+        // Hide the pipe and remove both collision and contact, but leave the
+        // bird and the score trigger intact so the run still scores.
+        clearCollision = YES;
+    }
+
     node.hidden = hidePipe ? YES : st->wasHidden;
-    if (st->hadPhysics && node.physicsBody)
-        node.physicsBody.collisionBitMask = noCollision ? 0 : st->collisionWas;
+    if (st->hadPhysics && node.physicsBody) {
+        node.physicsBody.collisionBitMask = clearCollision ? 0 : mask;
+        if (st->isBird && toggleOn(kGodMode))
+            node.physicsBody.contactBitMask = 0x9u;
+        else if (clearCollision)
+            node.physicsBody.contactBitMask = 0;
+    }
 }
 
 static void addSkNode(SKNode *node) {
@@ -334,12 +389,21 @@ static void addSkNode(SKNode *node) {
     SkNodeState *st = &g_skNodes[g_skCount++];
     st->node = node;
     st->isPipe = isPipeNode(node);
+    st->isTrigger = NO;
+    st->isBird = NO;
+    if (node.physicsBody) {
+        uint32_t cat = node.physicsBody.categoryBitMask;
+        st->isTrigger = (cat & 8) != 0;
+        st->isBird = (cat & 1) != 0 && !st->isPipe && !st->isTrigger;
+    }
     st->wasHidden = node.hidden;
     st->hadPhysics = NO;
     st->collisionWas = 0;
+    st->contactWas = 0;
     if (node.physicsBody) {
         st->hadPhysics = YES;
         st->collisionWas = node.physicsBody.collisionBitMask;
+        st->contactWas = node.physicsBody.contactTestBitMask;
     }
     applySkNode(st);
 }
@@ -353,8 +417,10 @@ static void restoreAllSkNodes(void) {
     for (NSInteger i = 0; i < g_skCount; i++) {
         SKNode *node = g_skNodes[i].node;
         node.hidden = g_skNodes[i].wasHidden;
-        if (g_skNodes[i].hadPhysics && node.physicsBody)
+        if (g_skNodes[i].hadPhysics && node.physicsBody) {
             node.physicsBody.collisionBitMask = g_skNodes[i].collisionWas;
+            node.physicsBody.contactBitMask = g_skNodes[i].contactWas;
+        }
     }
 }
 
@@ -381,21 +447,48 @@ static void collectNodesBFS(SKNode *root, void (^handle)(SKNode *)) {
     }
 }
 
+static BOOL labelEqualsScore(NSString *text, int64_t score) {
+    if (!text) return NO;
+    NSString *clean = [text stringByReplacingOccurrencesOfString:@"," withString:@""];
+    clean = [clean stringByReplacingOccurrencesOfString:@" " withString:@""];
+    if (clean.length == 0) return NO;
+    return clean.doubleValue == (double)score;
+}
+
+static BOOL scoreLabelMatches(SKScene *scene) {
+    if (!g_scoreLabelManaged) return NO;
+    return labelEqualsScore(g_scoreLabel.text, readSceneScore(scene));
+}
+
 static void ensureScoreLabel(SKScene *scene) {
     if (!scene || g_scoreLabelManaged) return;
     CGFloat midY = CGRectGetMidY(scene.frame);
+    int64_t score = readSceneScore(scene);
     __block SKLabelNode *best = nil;
     __block CGFloat bestY = CGFLOAT_MIN;
-    // Collect the topmost numeric label (the score readout).
+    // Prefer the label that actually shows the current score, not the best
+    // score or another numeric label. Fall back to the topmost numeric label.
     collectNodesBFS(scene, ^(SKNode *node) {
         if (![node isKindOfClass:[SKLabelNode class]]) return;
         SKLabelNode *label = (SKLabelNode *)node;
-        if (isNumericText(label.text) && label.position.y > midY &&
-            label.position.y > bestY) {
+        if (!labelEqualsScore(label.text, score)) return;
+        if (label.position.y > midY && label.position.y > bestY) {
             best = label;
             bestY = label.position.y;
         }
     });
+    if (!best) {
+        bestY = CGFLOAT_MIN;
+        collectNodesBFS(scene, ^(SKNode *node) {
+            if (![node isKindOfClass:[SKLabelNode class]]) return;
+            SKLabelNode *label = (SKLabelNode *)node;
+            if (isNumericText(label.text) && label.position.y > midY &&
+                label.position.y > bestY) {
+                best = label;
+                bestY = label.position.y;
+            }
+        });
+    }
     if (best) {
         g_scoreLabel = best;
         g_scoreLabelOriginal = [best.text copy];
@@ -403,10 +496,35 @@ static void ensureScoreLabel(SKScene *scene) {
     }
 }
 
+static BOOL labelInScene(SKScene *scene, SKNode *node) {
+    if (!scene || !node) return NO;
+    for (SKNode *p = node; p; p = p.parent)
+        if (p == scene) return YES;
+    return NO;
+}
+
 static void syncScoreLabel(SKScene *scene) {
     if (!scene) return;
     if (toggleOn(kInfiniteScore)) {
+        // resetScene removes/recreates the score labels each round. If the
+        // managed label is no longer in the tree, re-acquire it instead of
+        // writing INF to a stale/released label.
+        BOOL reacquired = NO;
+        if (g_scoreLabelManaged && (!g_scoreLabel || !labelInScene(scene, g_scoreLabel))) {
+            g_scoreLabelManaged = NO;
+            g_scoreLabel = nil;
+            g_scoreLabelOriginal = nil;
+            g_savedScoreLabel = nil;
+            reacquired = YES;
+        }
         ensureScoreLabel(scene);
+        if (reacquired && g_haveSavedScore && g_scoreLabelManaged) {
+            // The round was reset while the cheat was on: the saved pre-round
+            // score/label is stale. Re-base it on the current round so disabling
+            // restores the right value instead of resurrecting an old score.
+            g_savedScore = readSceneScore(scene);
+            g_savedScoreLabel = [g_scoreLabel.text copy];
+        }
         if (g_scoreLabelManaged && ![@"INF" isEqualToString:g_scoreLabel.text])
             g_scoreLabel.text = @"INF";
     } else if (g_scoreLabelManaged) {
@@ -417,10 +535,31 @@ static void syncScoreLabel(SKScene *scene) {
     }
 }
 
+static void pruneSkNodes(SKScene *scene) {
+    if (!scene) return;
+    NSMutableSet *current = [NSMutableSet set];
+    collectNodesBFS(scene, ^(SKNode *node) {
+        if (node.physicsBody) [current addObject:node];
+    });
+    NSInteger w = 0;
+    for (NSInteger r = 0; r < g_skCount; r++) {
+        if ([current containsObject:g_skNodes[r].node]) {
+            if (w != r) g_skNodes[w] = g_skNodes[r];
+            w++;
+        }
+    }
+    g_skCount = w;
+}
+
 static void syncSkNodes(void) {
     if (!g_skBackend) return;
     SKScene *scene = currentScene();
     if (!scene) return;
+
+    // Drop nodes that were removed/deallocated (round restart, scene reset)
+    // before touching them. Without this the cache can hold dangling pointers
+    // and toggling a cheat later writes into freed memory.
+    pruneSkNodes(scene);
 
     // Collect every physics node (bird, ground, pipes, score triggers) so God
     // Mode can clear all collisions and No Pipes can hide the pipe sprites.
@@ -456,10 +595,22 @@ static void writeSceneScore(SKScene *scene, int64_t value) {
     if (scene) *(int64_t *)((char *)((__bridge void *)(scene)) + SCENE_SCORE_OFFSET) = value;
 }
 
+static BOOL looksLikePipesNode(SKNode *node) {
+    if (!node) return NO;
+    for (SKNode *container in node.children) {
+        for (SKNode *child in container.children) {
+            if (child.physicsBody && (child.physicsBody.categoryBitMask & 4) != 0)
+                return YES;
+        }
+    }
+    return NO;
+}
+
 static SKSpriteNode *getBirdNode(SKScene *scene) {
     if (!scene) return nil;
     SKSpriteNode *bird = (__bridge SKSpriteNode *)*(void **)((char *)((__bridge void *)(scene)) + SCENE_BIRD_OFFSET);
-    if (bird && [bird isKindOfClass:[SKSpriteNode class]] && bird.physicsBody)
+    if (bird && [bird isKindOfClass:[SKSpriteNode class]] && bird.physicsBody &&
+        !isPipeNode(bird) && (bird.physicsBody.categoryBitMask & 1) != 0)
         return bird;
     // Fallback for a scene where the cached offset did not resolve: the bird
     // is the only dynamic category-1 sprite that is not a pipe.
@@ -479,7 +630,31 @@ static SKSpriteNode *getBirdNode(SKScene *scene) {
 static SKNode *getPipesNode(SKScene *scene) {
     if (!scene) return nil;
     SKNode *pipes = (__bridge SKNode *)*(void **)((char *)((__bridge void *)(scene)) + SCENE_PIPES_OFFSET);
-    return [pipes isKindOfClass:[SKNode class]] ? pipes : nil;
+    if (![pipes isKindOfClass:[SKNode class]] || !looksLikePipesNode(pipes)) return nil;
+    return pipes;
+}
+
+// The 4.5 spawner runs a moveBy sequence on each pipe container (the node that
+// owns the two pipe sprites + score trigger), not on the parent pipes node.
+// Multiply that action's speed instead of shifting the parent: shifting the
+// parent does not change the per-container action's travel distance and the
+// newly spawned pipes still arrive at the normal rate.
+static void setPipesActionSpeed(CGFloat speed) {
+    SKScene *scene = currentScene();
+    SKNode *pipes = scene ? getPipesNode(scene) : nil;
+    if (!pipes) return;
+    for (SKNode *container in pipes.children) {
+        if (!container.action) continue;
+        BOOL hasPipe = NO;
+        for (SKNode *child in container.children) {
+            if (child.physicsBody && (child.physicsBody.categoryBitMask & 4) != 0) {
+                hasPipe = YES;
+                break;
+            }
+        }
+        if (!hasPipe) continue;
+        container.action.speed = speed;
+    }
 }
 
 static void refreshGapPairs(SKScene *scene) {
@@ -518,10 +693,24 @@ static void applyGapPairs(void) {
     }
 }
 
+static BOOL nodeIsUnder(SKNode *node, SKNode *root) {
+    if (!node || !root) return NO;
+    for (SKNode *p = node; p; p = p.parent) {
+        if (p == root) return YES;
+    }
+    return NO;
+}
+
 static void restoreGapPairs(void) {
+    SKScene *scene = currentScene();
+    SKNode *pipes = scene ? getPipesNode(scene) : nil;
     for (NSInteger i = 0; i < g_gapCount; i++) {
-        g_gapPairs[i].upper.position = g_gapPairs[i].baseUpper;
-        g_gapPairs[i].lower.position = g_gapPairs[i].baseLower;
+        GapPair *p = &g_gapPairs[i];
+        // Only touch pairs that are still in the current pipes container.
+        if (pipes && nodeIsUnder(p->upper, pipes) && nodeIsUnder(p->lower, pipes)) {
+            p->upper.position = p->baseUpper;
+            p->lower.position = p->baseLower;
+        }
     }
     g_gapCount = 0;
 }
@@ -532,7 +721,13 @@ static void enableInfiniteScore(void) {
     if (!g_haveSavedScore) {
         g_savedScore = readSceneScore(scene);
         ensureScoreLabel(scene);
-        g_savedScoreLabel = g_scoreLabelManaged ? [g_scoreLabel.text copy] : nil;
+        if (!scoreLabelMatches(scene)) {
+            // Do not write to the score slot unless we can match it to the
+            // visible score; a wrong offset could corrupt the scene.
+            setStatusWarn(@"score/label mismatch · offset not pinned");
+            return;
+        }
+        g_savedScoreLabel = [g_scoreLabel.text copy];
         g_haveSavedScore = YES;
     }
     writeSceneScore(scene, SCORE_PIN);
@@ -553,8 +748,31 @@ static void disableInfiniteScore(void) {
     setStatusDefault(@"off · score restored");
 }
 
+static void logSceneDiag(SKScene *scene, NSString *tag) {
+    if (!scene) {
+        NSLog(@"fbios diag %@: no scene", tag);
+        return;
+    }
+    SKSpriteNode *bird = getBirdNode(scene);
+    SKNode *pipes = getPipesNode(scene);
+    NSUInteger triggers = 0;
+    collectNodesBFS(scene, ^(SKNode *node) {
+        if (node.physicsBody && (node.physicsBody.categoryBitMask & 8)) triggers++;
+    });
+    NSLog(@"fbios diag %@: scene=%@ bird=%@ pipes=%@ pipeChildren=%ld triggers=%lu birdMask=%u score=%lld label=%@",
+          tag, NSStringFromClass(scene.class),
+          bird ? @"ok" : @"nil",
+          pipes ? @"ok" : @"nil",
+          pipes ? (long)pipes.children.count : -1L,
+          (unsigned long)triggers,
+          bird ? bird.physicsBody.collisionBitMask : 0u,
+          (long long)readSceneScore(scene),
+          g_scoreLabelManaged ? g_scoreLabel.text : @"nil");
+}
+
 static BOOL anyAdvancedOn(void) {
-    return toggleOn(kInfiniteScore) || toggleOn(kFly) || toggleOn(kSpeed) ||
+    return toggleOn(kInfiniteScore) || toggleOn(kNoPipes) || toggleOn(kGodMode) ||
+           toggleOn(kFly) || toggleOn(kSpeed) ||
            toggleOn(kGap) || toggleOn(kAutoFlap) || toggleOn(kFreeze);
 }
 
@@ -587,6 +805,18 @@ static void advancedTick(NSTimer *timer) {
     if (!g_skBackend) return;
 
     if (toggleOn(kGap)) {
+        SKNode *pipes = getPipesNode(scene);
+        BOOL valid = pipes != nil;
+        if (valid) {
+            for (NSInteger i = 0; i < g_gapCount; i++) {
+                if (!nodeIsUnder(g_gapPairs[i].upper, pipes) ||
+                    !nodeIsUnder(g_gapPairs[i].lower, pipes)) {
+                    valid = NO;
+                    break;
+                }
+            }
+        }
+        if (!valid) g_gapCount = 0; // scene/round reset: drop stale pairs
         refreshGapPairs(scene);
         applyGapPairs();
     }
@@ -601,8 +831,21 @@ static void advancedTick(NSTimer *timer) {
     }
 
     if (toggleOn(kSpeed)) {
-        SKNode *pipes = getPipesNode(scene);
-        if (pipes) pipes.position = CGPointMake(pipes.position.x - 10.0f, pipes.position.y);
+        if (getPipesNode(scene)) {
+            setPipesActionSpeed(2.0f);
+            g_speedWasApplied = YES;
+        }
+    } else if (g_speedWasApplied) {
+        setPipesActionSpeed(1.0f);
+        g_speedWasApplied = NO;
+    }
+
+    // God Mode/No Pipes need to cover pipes spawned since the last pass.
+    // Applying every 0.1s keeps the bird/trigger mask and obstacle masks in
+    // sync even when the round is busy spawning pipes.
+    if (toggleOn(kGodMode) || toggleOn(kNoPipes)) {
+        syncSkNodes();
+        applyAllSkNodes();
     }
 
     g_advTick++;
@@ -711,9 +954,14 @@ static void applyToggle(NSInteger index) {
         if (on) {
             if (g_pipeCount == 0)
                 setStatusWarn(@"hook required · no pipe nodes found");
+            else if (index == 1)
+                setStatusDefault([NSString stringWithFormat:
+                    @"on · god · score kept · %ld nodes", (long)g_pipeCount]);
             else
-                setStatusDefault(index == 0 ? @"on · pipes hidden"
-                                           : @"on · all collisions cleared");
+                setStatusDefault([NSString stringWithFormat:
+                    @"on · %@ · %ld nodes",
+                    index == 0 ? @"pipes hidden" : @"collisions cleared",
+                    (long)g_pipeCount]);
         } else {
             setStatusDefault(@"off · defaults restored");
         }
@@ -721,11 +969,16 @@ static void applyToggle(NSInteger index) {
         if (on) enableInfiniteScore();
         else disableInfiniteScore();
     } else if (index >= 4) {
+        SKScene *scene = currentScene();
         if (index == 6) { // Big Gap
-            SKScene *scene = currentScene();
             if (on) {
-                if (scene) { refreshGapPairs(scene); applyGapPairs(); }
-                setStatusDefault(@"on · gap widened");
+                if (scene && getPipesNode(scene)) {
+                    refreshGapPairs(scene);
+                    applyGapPairs();
+                    setStatusDefault(@"on · gap widened");
+                } else {
+                    setStatusWarn(@"gap · pipes container not found");
+                }
             } else {
                 restoreGapPairs();
                 setStatusDefault(@"off · gap restored");
@@ -733,12 +986,31 @@ static void applyToggle(NSInteger index) {
         } else if (index == 8) { // Freeze
             setStatusDefault(on ? @"on · scene paused" : @"off · scene resumed");
         } else if (index == 4) {
-            setStatusDefault(on ? @"on · bird velocity pinned" : @"off · flight released");
+            if (on && (!scene || !getBirdNode(scene)))
+                setStatusWarn(@"fly · bird not found");
+            else
+                setStatusDefault(on ? @"on · bird velocity pinned" : @"off · flight released");
         } else if (index == 5) {
-            setStatusDefault(on ? @"on · pipes scrolled faster" : @"off · speed restored");
+            if (on) {
+                if (scene && getPipesNode(scene)) {
+                    setPipesActionSpeed(2.0f);
+                    g_speedWasApplied = YES;
+                    setStatusDefault(@"on · pipes action speed x2");
+                } else {
+                    setStatusWarn(@"speed · pipes container not found");
+                }
+            } else {
+                setPipesActionSpeed(1.0f);
+                g_speedWasApplied = NO;
+                setStatusDefault(@"off · speed restored");
+            }
         } else {
-            setStatusDefault(on ? @"on · auto-flap timer" : @"off · auto-flap stopped");
+            if (on && (!scene || !getBirdNode(scene)))
+                setStatusWarn(@"auto-flap · bird not found");
+            else
+                setStatusDefault(on ? @"on · auto-flap timer" : @"off · auto-flap stopped");
         }
+        logSceneDiag(scene, index == 6 ? @"gap" : (index == 4 ? @"fly" : (index == 5 ? @"speed" : @"autoFlap")));
     }
     if (index != 3) {
         if (!anyAdvancedOn()) stopAdvTimer();
@@ -765,6 +1037,8 @@ static void resetAll(void) {
     disableInfiniteScore();
     disableHighScore();
     restoreGapPairs();
+    setPipesActionSpeed(1.0f);
+    g_speedWasApplied = NO;
     if (g_pausedByCheat) {
         SKScene *scene = currentScene();
         if (scene) scene.paused = g_pausedWasPaused;
@@ -984,10 +1258,13 @@ static void tickTitle(NSTimer *timer) {
 
 static void clampPanelSize(void) {
     CGRect b = layoutBounds();
-    CGFloat maxW = MIN(420.0f, b.size.width - 24.0f);
-    CGFloat maxH = MIN(620.0f, b.size.height - 80.0f);
-    CGFloat minW = MIN(280.0f, maxW);
-    CGFloat minH = MIN(572.0f, maxH);
+    UIEdgeInsets sa = g_window ? g_window.safeAreaInsets : UIEdgeInsetsZero;
+    CGFloat availW = b.size.width - sa.left - sa.right - 16.0f;
+    CGFloat availH = b.size.height - sa.top - sa.bottom - 16.0f;
+    CGFloat maxW = MIN(420.0f, MAX(220.0f, availW));
+    CGFloat maxH = MIN(620.0f, MAX(220.0f, availH));
+    CGFloat minW = MIN(260.0f, maxW);
+    CGFloat minH = MIN(240.0f, maxH);
     CGFloat cw = (g_panelW > 0) ? g_panelW : (b.size.width - 24.0f);
     CGFloat ch = (g_panelH > 0) ? g_panelH : 572.0f;
     g_panelW = MAX(minW, MIN(maxW, cw));
@@ -998,70 +1275,118 @@ static void layoutPanel(void) {
     if (!g_panel) return;
     clampPanelSize();
     CGRect b = layoutBounds();
-    CGFloat w = panelWidth();
-    CGFloat h = panelHeight();
-    CGFloat y = 60.0f;
-    if (y + h > b.size.height - 20.0f) y = (b.size.height - 20.0f) - h;
-    if (y < 20.0f) y = 20.0f;
+    UIEdgeInsets sa = g_window ? g_window.safeAreaInsets : UIEdgeInsetsZero;
+    CGFloat availW = b.size.width - sa.left - sa.right - 16.0f;
+    CGFloat availH = b.size.height - sa.top - sa.bottom - 16.0f;
+    if (availW < 220.0f) availW = 220.0f;
+    if (availH < 220.0f) availH = 220.0f;
 
-    g_panel.frame = CGRectMake(12.0f, y, w, h);
+    CGFloat w = MIN(420.0f, MAX(260.0f, availW));
+    if (g_panelW > 0) w = MIN(g_panelW, MAX(260.0f, availW));
+
+    // Compact mode when the window is short: smaller header/footer and rows,
+    // and the two-line descriptions drop out so the switches stay usable.
+    BOOL compact = availH < 520.0f;
+    CGFloat headerH = compact ? 38.0f : 46.0f;
+    CGFloat footerH = compact ? 30.0f : 36.0f;
+    CGFloat gap = compact ? 4.0f : 6.0f;
+    CGFloat rowsY = 8.0f + headerH + 4.0f + 16.0f + gap;
+
+    CGFloat rowH = (availH - (rowsY + 6.0f + footerH + 8.0f)) / 9.0f;
+    rowH = MAX(20.0f, MIN(48.0f, rowH));
+    CGFloat contentH = rowsY + 9.0f * rowH + 6.0f + footerH + 8.0f;
+    CGFloat desiredH = (g_panelH > 0) ? g_panelH : panelHeight();
+    CGFloat h = MIN(desiredH, availH);
+    if (h < contentH) {
+        rowH = MAX(18.0f, (availH - (rowsY + 6.0f + footerH + 8.0f)) / 9.0f);
+        contentH = rowsY + 9.0f * rowH + 6.0f + footerH + 8.0f;
+        h = MIN(availH, contentH);
+    }
+
+    CGFloat x = sa.left + (MAX(0.0f, availW - w)) / 2.0f;
+    CGFloat y = sa.top + 8.0f;
+    if (y + h > sa.top + availH) y = sa.top + availH - h;
+    if (y < sa.top) y = sa.top;
+
+    g_panel.frame = CGRectMake(x, y, w, h);
     g_blur.frame = g_panel.bounds;
-    if (g_rainbowBorder) {
-        g_rainbowBorder.frame = g_panel.bounds;
-        if (g_rainbowGradient) g_rainbowGradient.frame = g_rainbowBorder.bounds;
-    }
-    if (g_rainbowDivider) {
-        g_rainbowDivider.frame = CGRectMake(12, 63, w - 24, 1);
-        if (g_dividerGradient) g_dividerGradient.frame = g_rainbowDivider.bounds;
-    }
+    if (g_panelBg) g_panelBg.frame = g_panel.bounds;
 
     // Header
-    g_titleRow.frame = CGRectMake(0, 12, w, 46);
-    g_titleLabel.frame = CGRectMake(54, 8, w - 188, 30);
+    g_titleRow.frame = CGRectMake(0, 8, w, headerH);
+    g_titleLabel.frame = CGRectMake(compact ? 46.0f : 54.0f,
+                                   compact ? 4.0f : 8.0f,
+                                   w - (compact ? 150.0f : 188.0f),
+                                   headerH - 10.0f);
     g_titleLabel.textAlignment = NSTextAlignmentLeft;
-    if (g_titleGlitchA) g_titleGlitchA.frame = g_titleLabel.frame;
-    if (g_titleGlitchB) g_titleGlitchB.frame = g_titleLabel.frame;
-    if (g_minimize) g_minimize.frame = CGRectMake(w - 44, 16, 30, 30);
-    if (g_pill) g_pill.frame = CGRectMake(w - 14 - 78 - 34, 18, 78, 26);
+    if (g_titleMark) g_titleMark.frame = CGRectMake(12, (headerH - 34.0f) / 2.0f, 34, 34);
+    if (g_minimize) {
+        CGFloat ms = compact ? 26.0f : 30.0f;
+        g_minimize.frame = CGRectMake(w - 12 - ms, (headerH - ms) / 2.0f, ms, ms);
+    }
+    if (g_pill) {
+        CGFloat pw = 78.0f, ph = compact ? 22.0f : 26.0f;
+        g_pill.frame = CGRectMake(w - 12 - pw - (compact ? 34.0f : 40.0f),
+                                  (headerH - ph) / 2.0f, pw, ph);
+    }
 
-    // Section + rows
-    CGFloat rowsY = 88.0f;
+    // Rows
     CGFloat rowW = w - 20.0f;
     for (NSInteger i = 0; i < 9; i++) {
-        g_rows[i].frame = CGRectMake(10, rowsY + i * 48, rowW, 48);
+        g_rows[i].frame = CGRectMake(10, rowsY + i * rowH, rowW, rowH);
         UIView *row = g_rows[i];
-        // icon image view is subviews[0], name/sub labels are 1/2, dot 3, switch 4
         UIImageView *icon = (UIImageView *)row.subviews[0];
-        if (icon) icon.frame = CGRectMake(8, 7, 34, 34);
+        if (icon) {
+            CGFloat isz = MIN(34.0f, rowH - 8.0f);
+            icon.frame = CGRectMake(8, (rowH - isz) / 2.0f, isz, isz);
+        }
         UILabel *name = (UILabel *)row.subviews[1];
-        if (name) name.frame = CGRectMake(50, 4, rowW - 152, 20);
+        if (name) {
+            BOOL showSub = rowH >= 40.0f;
+            name.frame = CGRectMake(50, 2.0f, rowW - 152.0f,
+                                    showSub ? rowH - 24.0f : rowH - 8.0f);
+            name.numberOfLines = 1;
+        }
         UILabel *sub = (UILabel *)row.subviews[2];
-        if (sub) sub.frame = CGRectMake(50, 22, rowW - 152, 22);
+        if (sub) {
+            BOOL showSub = rowH >= 40.0f;
+            sub.hidden = !showSub;
+            if (showSub)
+                sub.frame = CGRectMake(50, rowH - 22.0f, rowW - 152.0f, 20.0f);
+        }
         UIView *dot = (UIView *)row.subviews[3];
-        if (dot) dot.frame = CGRectMake(rowW - 92, 20, 8, 8);
+        if (dot) dot.frame = CGRectMake(rowW - 92, (rowH - 8) / 2.0f, 8, 8);
         UISwitch *sw = (UISwitch *)row.subviews[4];
-        if (sw) sw.frame = CGRectMake(rowW - 68, 8, 60, 32);
+        if (sw) {
+            CGFloat sh = MIN(32.0f, rowH - 6.0f);
+            sw.frame = CGRectMake(rowW - 68, (rowH - sh) / 2.0f, 60, sh);
+        }
         layoutRowProgress(i, row.frame);
     }
 
-    // Footer
+    // Footer stays at the bottom so the status/reset are always reachable.
     UIView *footer = g_rows[9];
     if (footer) {
-        footer.frame = CGRectMake(0, 88 + 9 * 48 + 8, w, 36);
+        footer.frame = CGRectMake(0, h - footerH, w, footerH);
         for (UIView *v in footer.subviews) {
             if ([v isKindOfClass:[UIButton class]]) {
-                ((UIButton *)v).frame = CGRectMake(10, 6, 90, 28);
+                CGFloat rh = MIN(28.0f, footerH - 4.0f);
+                ((UIButton *)v).frame = CGRectMake(10, (footerH - rh) / 2.0f, 90, rh);
             } else if ([v isKindOfClass:[UILabel class]]) {
-                ((UILabel *)v).frame = CGRectMake(110, 4, w - 190, 30);
+                ((UILabel *)v).frame = CGRectMake(110, 4, w - 190, footerH - 8);
             }
         }
     }
+    if (g_status) {
+        g_status.numberOfLines = compact ? 1 : 2;
+        g_status.frame = CGRectMake(110, 4, w - 190, footerH - 8);
+    }
 
-    g_status.frame = CGRectMake(110, 4, w - 190, 30);
-    g_status.numberOfLines = 2;
-    g_status.font = [UIFont systemFontOfSize:10.5f];
-
-    if (g_resizeHandle) g_resizeHandle.frame = CGRectMake(w - 44, h - 40, 30, 30);
+    if (g_resizeHandle) {
+        g_resizeHandle.hidden = compact || h < 420.0f;
+        if (!g_resizeHandle.hidden)
+            g_resizeHandle.frame = CGRectMake(w - 44, h - 40, 30, 30);
+    }
 }
 
 static void haptic(void) {
@@ -1218,103 +1543,47 @@ static void buildPanel(void) {
 
     g_panel = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, g_panelH)];
     g_panel.backgroundColor = [UIColor clearColor];
-    g_panel.layer.cornerRadius = 22.0f;
+    g_panel.layer.cornerRadius = 18.0f;
     g_panel.layer.masksToBounds = YES;
-    g_panel.layer.borderColor = [UIColor colorWithRed:1 green:1 blue:1 alpha:0.10].CGColor;
+    g_panel.layer.borderColor = [UIColor colorWithRed:0.31 green:0.94 blue:1.0 alpha:0.22].CGColor;
     g_panel.layer.borderWidth = 1.0f;
     g_panel.hidden = YES;
 
-    if (reduceTransparency()) {
-        g_blur = [[UIView alloc] initWithFrame:g_panel.bounds];
-        g_blur.backgroundColor = [UIColor colorWithRed:0.045f green:0.055f blue:0.09f alpha:0.98f];
-    } else {
-        // Use a blurred backdrop if the runtime provides one; a translucent
-        // dark layer is the safe fallback on older OS versions.
-        g_blur = [[UIView alloc] initWithFrame:g_panel.bounds];
-        g_blur.backgroundColor = [UIColor colorWithRed:0.045f green:0.055f blue:0.09f alpha:0.90f];
-        if ([g_blur respondsToSelector:@selector(setBackgroundFilter:)]) {
-            // No visual filter subclass here; the translucent layer is intentional.
-        }
-    }
+    // Cyber glass: deep navy gradient with a faint cyan top glow. The panel's
+    // rounded corner/masks clip the background to the panel shape.
+    g_blur = [[UIView alloc] initWithFrame:g_panel.bounds];
+    g_blur.backgroundColor = [UIColor clearColor];
+    g_panelBg = [CAGradientLayer layer];
+    g_panelBg.colors = @[
+        (id)[UIColor colorWithRed:0.045f green:0.075f blue:0.145f alpha:1.0f].CGColor,
+        (id)[UIColor colorWithRed:0.012f green:0.022f blue:0.055f alpha:1.0f].CGColor
+    ];
+    g_panelBg.startPoint = CGPointMake(0.0f, 0.0f);
+    g_panelBg.endPoint = CGPointMake(0.0f, 1.0f);
+    g_panelBg.frame = g_panel.bounds;
+    [g_blur.layer addSublayer:g_panelBg];
     [g_panel addSubview:g_blur];
 
-    // Animated rainbow border: a green-free gradient masked to a 2pt rounded
-    // rect. The top accent bar is intentionally not drawn.
-    g_rainbowBorder = [[UIView alloc] initWithFrame:g_panel.bounds];
-    g_rainbowBorder.userInteractionEnabled = NO;
-    g_rainbowBorder.layer.cornerRadius = 22;
-    g_rainbowBorder.layer.masksToBounds = YES;
-    g_rainbowGradient = [CAGradientLayer layer];
-    g_rainbowGradient.colors = rainbowColorsNoGreen();
-    g_rainbowGradient.frame = g_rainbowBorder.bounds;
-    g_rainbowGradient.startPoint = CGPointMake(0, 0);
-    g_rainbowGradient.endPoint = CGPointMake(1, 1);
-    [g_rainbowBorder.layer addSublayer:g_rainbowGradient];
-    CAShapeLayer *rainbowMask = [CAShapeLayer layer];
-    rainbowMask.path = roundedRectPath(g_rainbowBorder.bounds, 22);
-    rainbowMask.fillColor = [UIColor clearColor].CGColor;
-    rainbowMask.strokeColor = [UIColor whiteColor].CGColor;
-    rainbowMask.lineWidth = 2;
-    g_rainbowBorder.layer.mask = rainbowMask;
-    [g_panel addSubview:g_rainbowBorder];
-
-    // Slowly rotate the rainbow gradient under the clipped border.
-    CATransform3D rainbowBase = CATransform3DMakeScale(1.35, 1.35, 1.0);
-    rainbowBase = CATransform3DRotate(rainbowBase, -0.18f, 0.0f, 0.0f, 1.0f);
-    g_rainbowGradient.transform = rainbowBase;
-    CABasicAnimation *rainbowSpin = [CABasicAnimation animationWithKeyPath:@"transform"];
-    rainbowSpin.fromValue = [NSValue valueWithCATransform3D:rainbowBase];
-    rainbowSpin.toValue = [NSValue valueWithCATransform3D:CATransform3DRotate(rainbowBase, 0.18f, 0.0f, 0.0f, 1.0f)];
-    rainbowSpin.duration = 5.0f;
-    rainbowSpin.autoreverses = YES;
-    rainbowSpin.repeatCount = 1e9f;
-    [g_rainbowGradient addAnimation:rainbowSpin forKey:@"rainbow"];
-
-    // Thin rainbow separator under the header.
-    g_rainbowDivider = [[UIView alloc] initWithFrame:CGRectMake(12, 63, w - 24, 1)];
-    g_dividerGradient = [CAGradientLayer layer];
-    g_dividerGradient.colors = rainbowColorsNoGreen();
-    g_dividerGradient.startPoint = CGPointMake(0, 0.5);
-    g_dividerGradient.endPoint = CGPointMake(1, 0.5);
-    g_dividerGradient.frame = g_rainbowDivider.bounds;
-    [g_rainbowDivider.layer addSublayer:g_dividerGradient];
-    [g_panel addSubview:g_rainbowDivider];
-
-    // Header: animated glitch "XERX", not the old product name.
+    // Header: clean cyber title (no glitch/rainbow layers).
     g_titleRow = [[UIView alloc] initWithFrame:CGRectMake(0, 12, w, 46)];
     g_titleLabel = [[UILabel alloc] initWithFrame:CGRectMake(54, 8, w - 54 - 118, 30)];
     g_titleLabel.text = @"XERX";
-    g_titleLabel.font = [UIFont boldSystemFontOfSize:20.0f];
-    g_titleLabel.textColor = [UIColor colorWithRed:0.92 green:0.97 blue:1.0 alpha:1.0];
+    g_titleLabel.font = [UIFont monospacedBoldSystemFontOfSize:19.0f];
+    g_titleLabel.textColor = [UIColor colorWithRed:0.92 green:0.98 blue:1.0 alpha:1.0];
     g_titleLabel.textAlignment = NSTextAlignmentLeft;
     g_titleLabel.numberOfLines = 1;
     g_titleLabel.layer.shadowColor = accentCyan().CGColor;
     g_titleLabel.layer.shadowOffset = CGSizeZero;
-    g_titleLabel.layer.shadowRadius = 12.0f;
-    g_titleLabel.layer.shadowOpacity = 0.65f;
+    g_titleLabel.layer.shadowRadius = 10.0f;
+    g_titleLabel.layer.shadowOpacity = 0.55f;
     [g_titleRow addSubview:g_titleLabel];
 
-    g_titleGlitchA = [[UILabel alloc] initWithFrame:g_titleLabel.frame];
-    g_titleGlitchA.text = @"XERX";
-    g_titleGlitchA.font = [UIFont boldSystemFontOfSize:20.0f];
-    g_titleGlitchA.textColor = [UIColor colorWithRed:1.0f green:0.25f blue:0.42f alpha:1.0f];
-    g_titleGlitchA.alpha = 0.0f;
-    g_titleGlitchA.userInteractionEnabled = NO;
-    [g_titleRow addSubview:g_titleGlitchA];
-
-    g_titleGlitchB = [[UILabel alloc] initWithFrame:g_titleLabel.frame];
-    g_titleGlitchB.text = @"XERX";
-    g_titleGlitchB.font = [UIFont boldSystemFontOfSize:20.0f];
-    g_titleGlitchB.textColor = accentViolet();
-    g_titleGlitchB.alpha = 0.0f;
-    g_titleGlitchB.userInteractionEnabled = NO;
-    [g_titleRow addSubview:g_titleGlitchB];
-
     UIView *mark = [[UIView alloc] initWithFrame:CGRectMake(12, 14, 36, 36)];
-    mark.backgroundColor = [UIColor colorWithRed:0.10 green:0.20 blue:0.28 alpha:0.9];
+    g_titleMark = mark;
+    mark.backgroundColor = [UIColor colorWithRed:0.04 green:0.14 blue:0.20 alpha:0.95];
     mark.layer.cornerRadius = 18;
     mark.layer.borderWidth = 1;
-    mark.layer.borderColor = [UIColor colorWithRed:1 green:1 blue:1 alpha:0.10].CGColor;
+    mark.layer.borderColor = [UIColor colorWithRed:0.31 green:0.94 blue:1.0 alpha:0.30].CGColor;
     UIImageView *markImg = [[UIImageView alloc] initWithImage:FlaticonImage(@"bird")];
     markImg.frame = CGRectMake(7, 7, 22, 22);
     markImg.contentMode = UIViewContentModeScaleAspectFit;
@@ -1327,24 +1596,18 @@ static void buildPanel(void) {
 
     g_minimize = [[UIButton alloc] initWithFrame:CGRectMake(w - 44, 16, 30, 30)];
     g_minimize.layer.cornerRadius = 10;
-    g_minimize.backgroundColor = [UIColor colorWithRed:1 green:1 blue:1 alpha:0.08];
+    g_minimize.backgroundColor = [UIColor colorWithRed:0.04 green:0.10 blue:0.16 alpha:0.95];
+    g_minimize.layer.borderWidth = 1;
+    g_minimize.layer.borderColor = [UIColor colorWithRed:0.31 green:0.94 blue:1.0 alpha:0.22].CGColor;
     UIImageView *closeIcon = [[UIImageView alloc] initWithImage:FlaticonImage(@"close")];
     closeIcon.frame = CGRectMake(7, 7, 16, 16);
     closeIcon.contentMode = UIViewContentModeScaleAspectFit;
-    closeIcon.tintColor = [UIColor whiteColor];
+    closeIcon.tintColor = [UIColor colorWithRed:0.72 green:0.90 blue:1.0 alpha:1.0];
     [g_minimize addSubview:closeIcon];
     [g_minimize addTarget:g_proxy action:@selector(togglePanel:) forControlEvents:UIControlEventTouchUpInside];
     [g_titleRow addSubview:g_minimize];
 
     [g_panel addSubview:g_titleRow];
-
-    // Section label
-    UILabel *section = [[UILabel alloc] initWithFrame:CGRectMake(16, 66, w - 32, 18)];
-    section.text = @"GAMEPLAY";
-    section.font = [UIFont systemFontOfSize:10.0f weight:UIFontWeightBold];
-    section.textColor = [UIColor colorWithRed:0.55 green:0.62 blue:0.72 alpha:1.0];
-    section.textAlignment = NSTextAlignmentLeft;
-    [g_panel addSubview:section];
 
     // Rows
     CGFloat rowW = w - 20.0f;
@@ -1410,23 +1673,6 @@ static void buildPanel(void) {
         [sw addTarget:g_proxy action:@selector(switchChanged:) forControlEvents:UIControlEventValueChanged];
         [row addSubview:sw];
 
-        // Active-state progress bar: a 4pt track with a rounded cyan fill that
-        // repeatedly sweeps left-to-right while the cheat is on.
-        UIView *track = [[UIView alloc] initWithFrame:CGRectMake(12, 41, rowW - 24, 4)];
-        track.backgroundColor = [UIColor colorWithRed:1 green:1 blue:1 alpha:0.08];
-        track.layer.cornerRadius = 2;
-        track.hidden = YES;
-        [row addSubview:track];
-        CAShapeLayer *fill = [CAShapeLayer layer];
-        fill.fillColor = [UIColor clearColor].CGColor;
-        fill.strokeColor = accentCyan().CGColor;
-        fill.lineWidth = 2.0f;
-        fill.lineCap = kCALineCapRound;
-        fill.strokeEnd = 0;
-        [track.layer addSublayer:fill];
-        g_rowProgressTrack[i] = track;
-        g_rowProgressFill[i] = fill;
-
         [g_panel addSubview:row];
     }
 
@@ -1436,14 +1682,18 @@ static void buildPanel(void) {
 
     UIButton *reset = [[UIButton alloc] initWithFrame:CGRectMake(10, 6, 90, 28)];
     [reset setTitle:@"Reset all" forState:UIControlStateNormal];
-    reset.titleLabel.font = [UIFont systemFontOfSize:11.5f weight:UIFontWeightSemibold];
-    [reset setTitleColor:[UIColor colorWithRed:0.72 green:0.80 blue:0.90 alpha:1.0] forState:UIControlStateNormal];
+    reset.titleLabel.font = [UIFont monospacedSystemFontOfSize:11.0f weight:UIFontWeightSemibold];
+    reset.backgroundColor = [UIColor colorWithRed:0.04 green:0.10 blue:0.16 alpha:0.95];
+    reset.layer.cornerRadius = 8;
+    reset.layer.borderWidth = 1;
+    reset.layer.borderColor = [UIColor colorWithRed:0.31 green:0.94 blue:1.0 alpha:0.22].CGColor;
+    [reset setTitleColor:[UIColor colorWithRed:0.72 green:0.90 blue:1.0 alpha:1.0] forState:UIControlStateNormal];
     [reset addTarget:g_proxy action:@selector(resetTapped:) forControlEvents:UIControlEventTouchUpInside];
     [footer addSubview:reset];
 
     g_status = [[UILabel alloc] initWithFrame:CGRectMake(110, 4, w - 190, 30)];
-    g_status.font = [UIFont systemFontOfSize:10.5f];
-    g_status.textColor = [UIColor colorWithRed:0.72 green:0.86 blue:1.0 alpha:1.0];
+    g_status.font = [UIFont monospacedSystemFontOfSize:10.0f weight:UIFontWeightRegular];
+    g_status.textColor = [UIColor colorWithRed:0.72 green:0.88 blue:1.0 alpha:1.0];
     g_status.numberOfLines = 2;
     g_status.text = @"tweak ready · values restore on off";
     [footer addSubview:g_status];
@@ -1486,45 +1736,38 @@ static void buildPanel(void) {
 }
 
 static void buildFab(void) {
-    g_fab = [[UIButton alloc] initWithFrame:CGRectMake(0, 0, 56, 56)];
-    g_fab.layer.cornerRadius = 28.0f;
-    g_fab.layer.masksToBounds = NO;
-    g_fab.layer.shadowColor = accentCyan().CGColor;
+    // Minimized state: a docked pill at the bottom edge, not a floating
+    // circular button. Tapping it reopens the panel.
+    g_fab = [[UIButton alloc] initWithFrame:CGRectMake(0, 0, 164, 40)];
+    g_fab.layer.cornerRadius = 20.0f;
+    g_fab.layer.masksToBounds = YES;
+    g_fab.backgroundColor = [UIColor colorWithRed:0.035f green:0.090f blue:0.150f alpha:0.96f];
+    g_fab.layer.borderWidth = 1.0f;
+    g_fab.layer.borderColor = [UIColor colorWithRed:0.31f green:0.94f blue:1.0f alpha:0.35f].CGColor;
+    g_fab.layer.shadowColor = [UIColor colorWithRed:0.31f green:0.94f blue:1.0f alpha:0.22f].CGColor;
     g_fab.layer.shadowOffset = CGSizeZero;
-    g_fab.layer.shadowRadius = 14.0f;
-    g_fab.layer.shadowOpacity = 0.75f;
+    g_fab.layer.shadowRadius = 12.0f;
+    g_fab.layer.shadowOpacity = 0.45f;
 
-    g_fabGradient = [CAGradientLayer layer];
-    g_fabGradient.colors = rainbowColors();
-    g_fabGradient.startPoint = CGPointMake(0, 0);
-    g_fabGradient.endPoint = CGPointMake(1, 1);
-    g_fabGradient.cornerRadius = 28.0f;
-    g_fabGradient.masksToBounds = YES;
-    g_fabGradient.frame = g_fab.bounds;
-    [g_fab.layer addSublayer:g_fabGradient];
+    UIImageView *icon = [[UIImageView alloc] initWithImage:FlaticonImage(@"bird")];
+    icon.frame = CGRectMake(10, 9, 22, 22);
+    icon.contentMode = UIViewContentModeScaleAspectFit;
+    icon.tintColor = accentCyan();
+    [g_fab addSubview:icon];
 
-    // Circular dark hub keeps the gradient from reading as a square button.
-    g_fabInner = [[UIView alloc] initWithFrame:CGRectMake(6, 6, 44, 44)];
-    g_fabInner.center = g_fab.center;
-    g_fabInner.backgroundColor = [UIColor colorWithRed:0.045f green:0.055f blue:0.09f alpha:0.98f];
-    g_fabInner.layer.cornerRadius = 22;
-    g_fabInner.layer.borderWidth = 1;
-    g_fabInner.layer.borderColor = [UIColor colorWithRed:1 green:1 blue:1 alpha:0.14].CGColor;
-    [g_fab addSubview:g_fabInner];
+    UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(40, 0, 88, 40)];
+    label.font = [UIFont monospacedBoldSystemFontOfSize:13.0f];
+    label.text = @"XERX";
+    label.textColor = [UIColor colorWithRed:0.90 green:0.97 blue:1.0 alpha:1.0];
+    label.textAlignment = NSTextAlignmentLeft;
+    [g_fab addSubview:label];
 
-    UIImageView *logo = [[UIImageView alloc] initWithImage:FlaticonImage(@"bird")];
-    logo.frame = CGRectMake(16, 16, 24, 24);
-    logo.contentMode = UIViewContentModeScaleAspectFit;
-    logo.tintColor = [UIColor whiteColor];
-    [g_fabInner addSubview:logo];
-
-    CABasicAnimation *pulse = [CABasicAnimation animationWithKeyPath:@"transform.scale"];
-    pulse.toValue = @1.06f;
-    pulse.duration = 1.4f;
-    pulse.autoreverses = YES;
-    pulse.repeatCount = 1e9f;
-    pulse.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
-    [g_fab.layer addAnimation:pulse forKey:@"pulse"];
+    UILabel *more = [[UILabel alloc] initWithFrame:CGRectMake(130, 0, 26, 40)];
+    more.font = [UIFont systemFontOfSize:18.0f weight:UIFontWeightSemibold];
+    more.text = @"»";
+    more.textColor = [UIColor colorWithRed:0.45 green:0.90 blue:1.0 alpha:1.0];
+    more.textAlignment = NSTextAlignmentCenter;
+    [g_fab addSubview:more];
 
     [g_fab addTarget:g_proxy action:@selector(togglePanel:) forControlEvents:UIControlEventTouchUpInside];
     [g_window addSubview:g_fab];
@@ -1533,16 +1776,21 @@ static void buildFab(void) {
 static void layoutChrome(void) {
     if (!g_window) return;
     CGRect b = g_window.bounds;
-    if (g_fab) g_fab.frame = CGRectMake(b.size.width - 56 - 16.0f, b.size.height - 56 - 34.0f, 56, 56);
-    if (g_fabGradient) {
-        g_fabGradient.frame = g_fab.bounds;
-        g_fabGradient.cornerRadius = 28.0f;
-    }
-    if (g_fabInner) {
-        g_fabInner.frame = CGRectMake(6, 6, 44, 44);
-        g_fabInner.center = g_fab.center;
+    UIEdgeInsets sa = g_window.safeAreaInsets;
+    if (g_fab) {
+        CGFloat dw = g_fab.frame.size.width;
+        CGFloat dh = g_fab.frame.size.height;
+        if (dw <= 0) { dw = 164; dh = 40; }
+        CGFloat x = (b.size.width - dw) / 2.0f;
+        CGFloat y = b.size.height - sa.bottom - dh - 8.0f;
+        g_fab.frame = CGRectMake(x, y, dw, dh);
     }
     if (g_panel && !g_panel.hidden) layoutPanel();
+}
+
+static void relayoutChromePanel(void) {
+    if (g_panel) layoutPanel();
+    if (g_fab) layoutChrome();
 }
 
 // ---------------------------------------------------------------- install
@@ -1628,6 +1876,13 @@ static void installObservers(void) {
                                                            queue:[NSOperationQueue mainQueue]
                                                       usingBlock:^(NSNotification *note) {
             ensureGui();
+        }];
+        [[UIDevice currentDevice] beginGeneratingOrientationNotifications];
+        [[NSNotificationCenter defaultCenter] addObserverForName:UIDeviceOrientationDidChangeNotification
+                                                          object:nil
+                                                           queue:[NSOperationQueue mainQueue]
+                                                      usingBlock:^(NSNotification *note) {
+            relayoutChromePanel();
         }];
     });
 }

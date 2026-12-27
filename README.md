@@ -1,9 +1,10 @@
 # flappybird-ios
 
-A Theos tweak for Flappy Bird with a floating “XERX” panel. Nine toggles, each
-capturing/restoring what it changes; **Reset all** returns every captured value.
-The panel is a bottom sheet with Flaticon/inline icons, one-line explanations,
-an active-count pill, per-cheat progress bars, and an honest status line.
+A Theos tweak for Flappy Bird with a dark cyber “XERX” panel. Nine toggles,
+each capturing/restoring what it changes; **Reset all** returns every captured
+value. The panel is a bottom sheet with inline icons, one-line explanations,
+an active-count pill, and an honest status line. When minimized it becomes a
+docked bottom pill (no floating circular button).
 
 > Current target: `org.brandonplank.flappybird` **4.5**, arm64 Swift/SpriteKit
 > (decrypted IPA, min iOS 16). The 32-bit ARMv7 `Cheats.c` is the legacy 1.2
@@ -13,57 +14,60 @@ an active-count pill, per-cheat progress bars, and an honest status line.
 
 ## GUI behaviour
 
-* Floating 56 pt circular bird button in the bottom-right, above the home
-  indicator, with an active-count badge and a dark 44 pt inner disc. It hides
-  while the panel is open and is the only way back in when minimized.
-* Bottom sheet: 12 pt side margins, 22 pt corners, dark material (solid under
-  Reduce Transparency), animated 2 pt green-free rainbow border, 1 pt rainbow
-  divider, hairline border, soft shadow. Width is screen-aware (max 420 pt,
-  280 pt floor); height is 572 pt by default and resizes to a 620 pt maximum,
-  clamped to the available screen.
-* Header: 36 pt bird mark, 20 pt animated glitch “XERX” title, status pill
-  (“N active”/“idle”), and a minimize button. The title has a red/cyan glitch
-  slice plus a slow hue/pulse; motion is instant under Reduce Motion.
-* Nine 48 pt rows: 34 pt icon tile, 14 pt name, 10.5 pt explanation, 8 pt state
-  dot, 60 pt switch, and a 4 pt rainbow progress track at the bottom that
-  sweeps left-to-right while the cheat is on. Active rows get a teal tint and a
-  light icon; off rows hide the progress bar.
-* Footer: “Reset all” and a two-line status line (green = restored, cyan = on,
-  amber = hook required, red = write failure).
-* Resize handle: a 30 pt round lower-right grip with a yellow triangle. The
-  panel clamps to 280–420 x 572–620 pt (or the smaller screen limit).
+* Minimized: a 164 x 40 docked pill at the bottom center (bird glyph, `XERX`,
+  `»`) above the home indicator. There is no floating circular button and no
+  pulse; tapping the pill reopens the panel.
+* Panel: deep navy gradient, 1 pt cyan border, 18 pt corners, 12 pt side
+  margins, width 260–420 pt, height up to 620 pt but clamped to the safe
+  screen area. It uses `window.safeAreaInsets` (notch/home indicator) and a
+  compact mode when the available height is under 520 pt: smaller header/footer
+  and rows, and the two-line descriptions drop out so the switches stay usable.
+  Orientation changes relayout the panel and dock.
+* Header: monospaced `XERX`, 34 pt bird mark, active-count pill (`N active`/
+  `idle`), and a minimize button. No glitch/rainbow layers; a subtle title hue
+  pulse remains, instant under Reduce Motion.
+* Nine rows (48 pt default, shrunk in compact mode): icon tile, name, optional
+  one-line explanation, state dot, and a 60 pt switch. Active rows get a cyan
+  tint/border; off rows are subtle. No progress tracks/sweeps.
+* Footer: **Reset all** and a monospaced status line (cyan = on, amber = hook
+  required, etc.), pinned to the bottom. The resize grip is hidden in compact
+  mode/short heights.
 * Open/close use a damped spring (instant under Reduce Motion) and a light
   haptic. Toggles persist under the `fbios.*` keys.
-* A 0.5 s discovery sync adds new physics nodes (pipes in later rounds) and
-  re-applies the current toggles. A 0.1 s advanced tick writes the fly/speed/
-  gap/freeze state. Neither replaces physics bodies or rewrites assets.
+* A 0.1 s advanced tick and a 0.5 s discovery sync add new physics nodes. The
+  cache prunes removed/deallocated nodes, Speed re-applies the per-container
+  action speed, Big Gap pointers are validated, and Infinite Score re-acquires
+  the score label when `resetScene` recreates it and re-bases the saved
+  score/label. Neither path replaces physics bodies or rewrites assets.
 
 ## Cheats and restore behaviour
 
 | Toggle | Active behaviour | Off / reset behaviour |
 | --- | --- | --- |
-| No Pipes | Hides pipe halves **and** score triggers (physics categories 4/8) and clears their collision masks. Hiding the triggers also stops scoring. | Restores each node’s original `hidden` and collision mask; new nodes are tracked. |
-| God Mode | Clears collision masks on every discovered physics node (bird, ground, pipes, triggers). Contact masks stay, so scoring still works. | Restores all masks. |
+| No Pipes | Hides pipe halves (physics category 4) and clears their collision/contact masks. The bird and the score triggers (category 8) stay active, so the run still scores as you pass the triggers. | Restores each node’s original `hidden` and both masks; new nodes are tracked. |
+| God Mode | Keeps the bird/trigger contact by setting the bird’s `collisionBitMask`/`contactBitMask` to `0x9` (bird bit 1 + trigger bit 8) and clearing obstacle collision/contact. The score trigger’s own contact 1 still scores. This blocks the pipe/ground contact that calls `gameOver`. Re-applied every 0.1 s so pipes spawned later are covered. | Restores the bird's and obstacles' original masks/hidden states. |
 | Infinite Score | Writes the real Int64 score at `GameScene+0x08` to 2,000,000,000 every 0.1 s and sets the score label to `INF`. `handleScore` keeps incrementing; re-pinning prevents overflow and feeds the result board/high score. | Restores the captured score and label. |
 | High Score | Writes `INT32_MAX` to `NSUserDefaults` key `"bestScore"` (the key `ResultBoard.setBestScore:` uses); legacy `score.dat` snapshot kept for compatibility. | Restores both the defaults and the file. |
 | Fly | Every 0.1 s sets the bird’s `physicsBody.velocity` to `(0, 320)` using the bird at `GameScene+0x0e0`. | Stops writing; physics takes over. |
-| Speed | Every 0.1 s subtracts 10 pt from the `pipes` container’s `position.x` (`GameScene+0x0d8`), additive to the game’s scroll. | Stops subtracting. |
+| Speed | Sets every live pipe container's `action.speed` to 2.0. The 4.5 spawner runs a moveBy sequence on each container (the node owning the two category-4 sprites + score trigger), so this doubles the actual scroll; new containers are covered by the 0.1 s tick. | Restores each container's action speed to 1.0. |
 | Big Gap | Discovers pipe-pair containers under `pipes`; each pair has two category-4 sprites. Captures local positions, shifts upper +26 / lower −26, appends new pairs, preserves existing bases. | Restores base positions and clears the pair list. |
 | Auto-flap | Every 0.3 s (3rd 0.1 s tick) sets the bird’s velocity to `(0, 220)`. | Stops writing. |
 | Freeze | Sets `SKScene.isPaused = YES`; restores the previous value on off. | Restores `isPaused`. |
 
 **What is real vs display-only:** all nine act on the real 4.5 runtime — node
 visibility/collision masks, the actual Int64 score, `NSUserDefaults`, physics
-velocity, the pipes container position, and the scene pause flag. The legacy
+velocity, each pipe container’s action speed, and the scene pause flag. The legacy
 `Cheats.c` 1.2 core also has real engine cheats but is not wired into the arm64
 build. The arm64 offsets are from this exact 4.5 binary; an app update can
-change Swift layout. Fly/Speed/Big Gap use 0.1 s writes and are not device-tested
-in this environment: if the game overwrites bird velocity or the pipes position
-every frame, they need the scene `update` hook instead. The score label is found
-by scanning for the topmost numeric label above mid-screen; the internal score
-is correct regardless. No Pipes hides the score triggers, so it scores 0; God
-Mode leaves contact masks, so it still scores. If the backend is not ready the
-status says “hook required” instead of pretending a toggle worked. See
+change Swift layout. Fly/Auto-flap/Big Gap use 0.1 s writes and are not
+device-tested in this environment; Speed acts on the per-container action speed,
+not a position write. The score label is re-acquired when `resetScene`
+recreates it, and the infinite score writes only after the score label matches
+the score slot. No Pipes hides/clears category-4 pipes (both masks) but leaves
+the bird/triggers, so it still scores; God Mode sets the bird masks to 0x9 and
+clears obstacle masks, so it scores and blocks the game-over contact. If the
+backend is not ready the status says “hook required” instead of pretending a
+toggle worked. See
 [ANALYSIS_SWIFT_45.md](ANALYSIS_SWIFT_45.md) for offsets, verification and
 limits.
 
@@ -111,9 +115,12 @@ dylib is unsigned; on a jailbroken/rootless device Substrate/ElleKit loads it.
 * The SpriteKit path assumes the 4.5 offsets and pipe/score-trigger physics
   categories (4/8). If the target changes, the panel may write the wrong memory
   or report “hook required”; re-run the analysis for a new build.
-* Fly/Speed/Big Gap are timer/velocity/position based; a game that overwrites
-  those values every frame can defeat them. Freeze, No Pipes, God Mode, Infinite
-  Score and High Score act on properties/masks that are not frame-rewritten.
+* Fly/Auto-flap/Big Gap are timer/velocity/local-position based and are not
+  device-tested in this environment; Speed acts on the per-container action
+  speed. If a future build rewrites bird velocity every frame or replaces the
+  pipe containers/actions faster than the 0.1 s tick, those cheats need a hook
+  into that update path. Freeze, No Pipes, God Mode, Infinite Score and High
+  Score act on properties/masks that are not frame-rewritten.
 * File writes require a writable app container; on a stock read-only bundle the
   status reports the failure and the in-memory original remains.
 * This is not a DRM/payment bypass and does not touch other apps.
