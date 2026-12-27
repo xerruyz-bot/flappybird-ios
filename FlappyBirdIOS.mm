@@ -60,6 +60,19 @@ static NSArray<UIColor *> *rainbowColors(void) {
     ];
 }
 
+// The panel rules/separator use a green-free ramp so the lower-left edge does
+// not read as a solid green bar. The FAB/progress bars keep the full palette.
+static NSArray<UIColor *> *rainbowColorsNoGreen(void) {
+    return @[
+        [UIColor colorWithRed:1.00f green:0.28f blue:0.35f alpha:1.0f],
+        [UIColor colorWithRed:1.00f green:0.58f blue:0.20f alpha:1.0f],
+        [UIColor colorWithRed:0.98f green:0.92f blue:0.28f alpha:1.0f],
+        [UIColor colorWithRed:0.30f green:0.70f blue:1.00f alpha:1.0f],
+        [UIColor colorWithRed:0.58f green:0.45f blue:1.00f alpha:1.0f],
+        [UIColor colorWithRed:0.92f green:0.42f blue:0.90f alpha:1.0f],
+    ];
+}
+
 static CGPathRef roundedRectPath(CGRect rect, CGFloat radius) {
     return [UIBezierPath bezierPathWithRoundedRect:rect
                                    byRoundingCorners:(UIRectCornerAllCorners)
@@ -79,10 +92,8 @@ static BOOL reduceTransparency(void) {
 static UIWindow *g_window = nil;
 static UIView *g_panel = nil;
 static UIView *g_blur = nil;
-static UIView *g_accentBar = nil;
 static UIButton *g_fab = nil;
 static CAGradientLayer *g_fabGradient = nil;
-static CAGradientLayer *g_barGradient = nil;
 static UILabel *g_titleLabel = nil;
 static UIView *g_titleRow = nil;
 static UILabel *g_status = nil;
@@ -116,9 +127,9 @@ static UISwitch *g_switches[4];
 static NSString *g_keys[4] = {kNoPipes, kGodMode, kInfiniteScore, kHighScore};
 static NSString *g_names[4] = {@"No Pipes", @"God Mode", @"Infinite Score", @"High Score"};
 static NSString *g_subs[4] = {@"Pipes stay off-screen",
-                             @"No collisions, no game over",
-                             @"Score climbs while you fly",
-                             @"Sets and restores score.dat"};
+                             @"No pipe collisions",
+                             @"Pins score label (display only)",
+                             @"Sets/restores score.dat + defaults"};
 
 static NSTimer *g_titleTimer = nil;
 static NSTimer *g_syncTimer = nil;
@@ -141,6 +152,7 @@ typedef struct {
 
 static SkNodeState g_skNodes[MAX_SK_NODES];
 static NSInteger g_skCount = 0;
+static NSInteger g_pipeCount = 0;
 static SKLabelNode *g_scoreLabel = nil;
 static NSString *g_scoreLabelOriginal = nil;
 static BOOL g_scoreLabelManaged = NO;
@@ -155,6 +167,10 @@ static void setStatus(NSString *text, UIColor *color) {
 
 static void setStatusDefault(NSString *text) {
     setStatus(text, [UIColor colorWithRed:0.72 green:0.86 blue:1.0 alpha:1.0]);
+}
+
+static void setStatusWarn(NSString *text) {
+    setStatus(text, [UIColor colorWithRed:1.0f green:0.74f blue:0.35f alpha:1.0f]);
 }
 
 static NSInteger activeCount(void) {
@@ -366,6 +382,7 @@ static void syncSkNodes(void) {
     for (SKNode *node in pipes)
         addSkNode(node);
 
+    g_pipeCount = (NSInteger)pipes.count;
     syncScoreLabel(scene);
 }
 
@@ -438,27 +455,45 @@ static void disableHighScore(void) {
 
 static void applyToggle(NSInteger index) {
     BOOL on = toggleOn(g_keys[index]);
+    if (!g_skBackend) {
+        updateRowAppearance(index);
+        updatePill();
+        setStatusWarn(@"hook required · no SpriteKit scene");
+        return;
+    }
     if (index == 3) {
         if (on) enableHighScore();
         else disableHighScore();
-    } else if (g_skBackend) {
+    } else if (index == 0 || index == 1) {
+        applyAllSkNodes();
+        if (on) {
+            if (g_pipeCount == 0)
+                setStatusWarn(@"hook required · no pipe nodes found");
+            else
+                setStatusDefault(@"cheat on · pipes hidden/no collisions");
+        } else {
+            setStatusDefault(@"cheat off · defaults restored");
+        }
+    } else if (index == 2) {
         if (on) {
             applyAllSkNodes();
-            if (index == 2) syncScoreLabel(currentScene());
-        } else if (index == 0 || index == 1) {
-            // Re-apply with the new flag combination: if god mode is still
-            // on, collisions stay disabled; if no pipes is still on, stay hidden.
-            applyAllSkNodes();
-        } else if (index == 2 && g_scoreLabelManaged) {
+            syncScoreLabel(currentScene());
+            if (g_scoreLabelManaged)
+                setStatusDefault(@"on · score label shows INF (display only)");
+            else
+                setStatusWarn(@"hook required · score label not found");
+        } else if (g_scoreLabelManaged) {
             g_scoreLabel.text = g_scoreLabelOriginal;
             g_scoreLabelManaged = NO;
             g_scoreLabel = nil;
             g_scoreLabelOriginal = nil;
+            setStatusDefault(@"off · score label restored");
+        } else {
+            setStatusDefault(@"off · no label was pinned");
         }
     }
     updateRowAppearance(index);
     updatePill();
-    setStatusDefault(on ? @"cheat on · original values saved" : @"cheat off · defaults restored");
 }
 
 static void resetAll(void) {
@@ -666,8 +701,6 @@ static void layoutPanel(void) {
 
     g_panel.frame = CGRectMake(12.0f, y, w, h);
     g_blur.frame = g_panel.bounds;
-    g_accentBar.frame = CGRectMake(0, 0, w, 2);
-    if (g_barGradient) g_barGradient.frame = g_accentBar.bounds;
     if (g_rainbowBorder) {
         g_rainbowBorder.frame = g_panel.bounds;
         if (g_rainbowGradient) g_rainbowGradient.frame = g_rainbowBorder.bounds;
@@ -768,10 +801,12 @@ static void hidePanel(void) {
     if (!g_panel || !g_panelVisible) return;
     g_panelVisible = NO;
     haptic();
+    // Show the floating button immediately: the panel fade must not leave the
+    // user with no way back in if the animation is interrupted/backgrounded.
+    if (g_fab) g_fab.hidden = NO;
     if (reduceMotion()) {
         g_panel.alpha = 0.0f;
         g_panel.hidden = YES;
-        if (g_fab) g_fab.hidden = NO;
         return;
     }
     [UIView animateWithDuration:0.26f delay:0.0f
@@ -898,22 +933,14 @@ static void buildPanel(void) {
     }
     [g_panel addSubview:g_blur];
 
-    g_accentBar = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 2)];
-    g_barGradient = [CAGradientLayer layer];
-    g_barGradient.colors = rainbowColors();
-    g_barGradient.startPoint = CGPointMake(0, 0.5);
-    g_barGradient.endPoint = CGPointMake(1, 0.5);
-    g_barGradient.frame = g_accentBar.bounds;
-    [g_accentBar.layer addSublayer:g_barGradient];
-    [g_panel addSubview:g_accentBar];
-
-    // Animated rainbow border: a rainbow gradient masked to a 2pt rounded rect.
+    // Animated rainbow border: a green-free gradient masked to a 2pt rounded
+    // rect. The top accent bar is intentionally not drawn.
     g_rainbowBorder = [[UIView alloc] initWithFrame:g_panel.bounds];
     g_rainbowBorder.userInteractionEnabled = NO;
     g_rainbowBorder.layer.cornerRadius = 22;
     g_rainbowBorder.layer.masksToBounds = YES;
     g_rainbowGradient = [CAGradientLayer layer];
-    g_rainbowGradient.colors = rainbowColors();
+    g_rainbowGradient.colors = rainbowColorsNoGreen();
     g_rainbowGradient.frame = g_rainbowBorder.bounds;
     g_rainbowGradient.startPoint = CGPointMake(0, 0);
     g_rainbowGradient.endPoint = CGPointMake(1, 1);
@@ -941,7 +968,7 @@ static void buildPanel(void) {
     // Thin rainbow separator under the header.
     g_rainbowDivider = [[UIView alloc] initWithFrame:CGRectMake(12, 63, w - 24, 1)];
     g_dividerGradient = [CAGradientLayer layer];
-    g_dividerGradient.colors = rainbowColors();
+    g_dividerGradient.colors = rainbowColorsNoGreen();
     g_dividerGradient.startPoint = CGPointMake(0, 0.5);
     g_dividerGradient.endPoint = CGPointMake(1, 0.5);
     g_dividerGradient.frame = g_rainbowDivider.bounds;

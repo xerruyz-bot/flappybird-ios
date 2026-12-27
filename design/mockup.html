@@ -171,7 +171,7 @@
     border-radius: 28px;
     padding: 2px;
     background:
-      conic-gradient(from var(--angle), #ff4d5e, #ff9f43, #f7d94a, #4ade80, #4cc9f0, #a78bfa, #f472b6, #ff4d5e) border-box,
+      conic-gradient(from var(--angle), #ff4d5e, #ff9f43, #f7d94a, #4cc9f0, #a78bfa, #f472b6, #ff4d5e) border-box,
       linear-gradient(var(--surface), var(--surface)) padding-box;
     -webkit-mask:
       linear-gradient(#000 0 0) content-box,
@@ -281,7 +281,7 @@
   .header-line {
     height: 1px;
     margin: 0 12px 8px;
-    background: linear-gradient(90deg, #ff4d5e, #ff9f43, #f7d94a, #4ade80, #4cc9f0, #a78bfa, #f472b6, #ff4d5e);
+    background: linear-gradient(90deg, #ff4d5e, #ff9f43, #f7d94a, #4cc9f0, #a78bfa, #f472b6, #ff4d5e);
     background-size: 300% 100%;
     animation: line-flow 6s linear infinite;
     opacity: 0.9;
@@ -498,7 +498,7 @@
         <div class="mark"><img src="../assets/flaticon/bird.png" alt=""></div>
         <div class="titles">
           <div class="title-wrap"><div class="title">XERX</div></div>
-          <div class="subtitle">4 cheats · live · restored on off</div>
+          <div class="subtitle">4 toggles · status shown · restore on off</div>
         </div>
         <div class="pill" id="pill"><span class="dot"></span><span id="pillText">2 active</span></div>
         <button class="icon-btn" id="minimize" aria-label="Minimize">
@@ -523,7 +523,7 @@
         <div class="row-icon"><img src="../assets/flaticon/god.png" alt=""></div>
         <div class="row-body">
           <div class="row-name">God Mode</div>
-          <div class="row-sub">No collisions, no game over</div>
+          <div class="row-sub">No pipe collisions</div>
         </div>
         <div class="state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12.5l5 5L20 6.5"/></svg></div>
         <div class="switch on" role="switch" aria-checked="true"><span class="knob"></span></div>
@@ -534,7 +534,7 @@
         <div class="row-icon"><img src="../assets/flaticon/infinite.png" alt=""></div>
         <div class="row-body">
           <div class="row-name">Infinite Score</div>
-          <div class="row-sub">Score climbs while you fly</div>
+          <div class="row-sub">Pins score label · display only</div>
         </div>
         <div class="state"></div>
         <div class="switch" role="switch" aria-checked="false"><span class="knob"></span></div>
@@ -545,7 +545,7 @@
         <div class="row-icon"><img src="../assets/flaticon/trophy.png" alt=""></div>
         <div class="row-body">
           <div class="row-name">High Score</div>
-          <div class="row-sub">Sets and restores score.dat</div>
+          <div class="row-sub">Sets/restores score.dat + defaults</div>
         </div>
         <div class="state"></div>
         <div class="switch" role="switch" aria-checked="false"><span class="knob"></span></div>
@@ -566,6 +566,7 @@
 
 <script>
   const panel = document.getElementById('panel');
+  const fab = document.getElementById('fab');
   const handle = document.getElementById('resizeHandle');
   const phone = document.getElementById('phone');
   const pillText = document.getElementById('pillText');
@@ -625,8 +626,19 @@
     });
   });
 
+  function setPanelOpen(open) {
+    panel.classList.toggle('hidden', !open);
+    fab.style.display = open ? 'none' : 'grid';
+  }
+
+  setPanelOpen(true);
+  window.__setPanelOpen = setPanelOpen;
+
   document.getElementById('minimize').addEventListener('click', () => {
-    panel.classList.toggle('hidden');
+    setPanelOpen(false);
+  });
+  document.getElementById('fab').addEventListener('click', () => {
+    setPanelOpen(true);
   });
   document.getElementById('reset').addEventListener('click', () => {
     rows.forEach(r => setActive(r, false));

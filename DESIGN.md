@@ -40,19 +40,18 @@ state visible, and the default always one tap away.
 
 ```
 ┌──────────────────────────────┐
-│  (accent bar)                │
 │  ▣ XERX           [2 active] − │
-│    4 cheats · live · progress  │
+│    4 toggles · status · progress │
 │                              │
 │  GAMEPLAY                    │
 │  ▌ ▣ No Pipes     Pipes stay  [✓]◑│
 │    off-screen                │
-│  ▌ ▣ God Mode     No collisions[✓]◑│
-│    No game over              │
-│    ▣ Infinite Score Score climbs  ◑│
-│    while you fly             │
-│    ▣ High Score  Sets and     ◑│
-│    restores score.dat        │
+│  ▌ ▣ God Mode     No pipe collisions[✓]◑│
+│    ground can still kill            │
+│    ▣ Infinite Score label INF  ◑│
+│    display only                    │
+│    ▣ High Score  score.dat +     ◑│
+│    defaults                       │
 │                              │
 │  Reset all        immediate · off restores defaults │
 └──────────────────────────────┘
@@ -62,10 +61,10 @@ state visible, and the default always one tap away.
   rainbow gradient with a 44 pt dark inner disc and bird glyph, active-count
   badge. It hides while the panel is open.
 * Panel: bottom sheet, 12 pt side margins, 22 pt corners, translucent dark
-  material (solid under Reduce Transparency), animated 2 pt rainbow border,
-  1 pt rainbow divider under the header, 2 px rainbow accent bar. Width is
-  screen-aware (max 420 pt, 280 pt floor); height defaults to 382 pt and can
-  resize to 620 pt, clamped to the screen.
+  material (solid under Reduce Transparency), animated 2 pt green-free rainbow
+  border, 1 pt rainbow divider, hairline border, soft shadow. There is no top
+  accent bar. Width is screen-aware (max 420 pt, 280 pt floor); height defaults
+  to 382 pt and can resize to 620 pt, clamped to the screen.
 * Header: 36 pt bird mark, 20 pt animated glitch “XERX” title (red/cyan slices),
   11 pt subtitle, status pill, close button. The title also has a slow
   hue/pulse; Reduce Motion freezes the glitch.
@@ -85,7 +84,7 @@ state visible, and the default always one tap away.
 * iOS mod menus generally use a floating compact button + a temporary panel,
   not a full-screen replacement, so the player can return to the game quickly.
 * System materials and dynamic colors are preferred over hard-coded gradients
-  for text; gradients are reserved for the accent bar/mark. This design follows
+  for text; gradients are reserved for the mark/progress. This design follows
   that rule.
 * 44 pt targets and 8 pt minimum spacing are the iOS baseline; the rows are 58 pt
   to fit a two-line subline without shrinking the tap target.
@@ -146,9 +145,9 @@ an OpenGL ES 2.0 engine, not SpriteKit, with these relevant surfaces:
 | Cheat | Engine mechanism | Notes |
 | --- | --- | --- |
 | No pipes | `pipe_x[0..2]` and `draw_pipe_pair`; `check_pipe_pair` | Freezing the x triple off-screen is the safe runtime form; asset patches also exist |
-| God mode | `collide()` / `check_collisions()`, `bird->hit`, `speed`, `EventGameOver` | The C core neutralizes the post-frame collision and drops the queued game-over event |
-| Infinite score | `engine.score` incremented in `scroll_pipes`; `engine_output_score` | C core increments per playing frame and updates `best_score` |
-| High score | `score.dat` two int32 (`best`, `plays`) read in `view.m`, written on `ReportScore` | The C core round-trips this file |
+| God mode | `collide()` / `check_collisions()`, `bird->hit`, `speed`, `EventGameOver` | The C core neutralizes the post-frame collision and drops the queued game-over event; pipe-only in the arm64 UI |
+| Infinite score | `engine.score` incremented in `scroll_pipes`; `engine_output_score` | C core increments per playing frame and updates `best_score`; the arm64 UI only pins the visible label (display only) |
+| High score | `score.dat` two int32 (`best`, `plays`) read in `view.m`, written on `ReportScore` | The C core round-trips this file; the arm64 UI also writes `NSUserDefaults` `bestScore` |
 | Fly / no gravity | `bird->gravity`, `bird->velocity`, `bird_update` | Not implemented in the current SK UI; a future ARMv7 hook can zero gravity |
 | Speed | `Game.speed` (base 2), `scroll_pipes` | Future hook: scale speed and restore |
 | Big gap | `PipeGap`/pipe y positions | Future hook: larger collision gap |
@@ -157,7 +156,9 @@ an OpenGL ES 2.0 engine, not SpriteKit, with these relevant surfaces:
 
 The current build is the SpriteKit-mod path (the panel works and toggles load),
 so it uses scene nodes/score label + `score.dat`. The C core is kept for the
-legacy ARMv7 binary and is covered by host tests.
+legacy ARMv7 binary and is covered by host tests. See
+[CHEATS_RESEARCH.md](CHEATS_RESEARCH.md) for the 1.2 file-edit methods, the
+arm64 display-only limits, and the LiveContainer/32-bit situation.
 
 ## Files
 

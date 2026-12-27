@@ -14,12 +14,12 @@ bars, and an honest status line.
 
 * Floating 56 pt circular bird button in the bottom-right, above the home
   indicator, with an active-count badge and a dark 44 pt inner disc. It hides
-  while the panel is open.
+  while the panel is open and is the only way back in when minimized.
 * Bottom sheet: 12 pt side margins, 22 pt corners, dark material (solid under
-  Reduce Transparency), animated 2 pt rainbow border, 1 pt rainbow divider,
-  2 px rainbow accent bar, hairline border, soft shadow. Width is screen-aware
-  (max 420 pt, 280 pt floor); height is 382 pt by default and resizes to a
-  620 pt maximum, clamped to the available screen.
+  Reduce Transparency), animated 2 pt green-free rainbow border, 1 pt rainbow
+  divider, hairline border, soft shadow. There is no top accent bar. Width is
+  screen-aware (max 420 pt, 280 pt floor); height is 382 pt by default and
+  resizes to a 620 pt maximum, clamped to the available screen.
 * Header: 36 pt bird mark, 20 pt animated glitch “XERX” title, subtitle,
   status pill (“N active”/“idle”), and a minimize button. The title has a
   red/cyan glitch slice plus a slow hue/pulse; motion is instant under Reduce
@@ -42,10 +42,22 @@ bars, and an honest status line.
 
 | Toggle | Active behaviour | Off / reset behaviour |
 | --- | --- | --- |
-| No Pipes | Tracks existing and new pipe nodes; hides them and clears `collisionBitMask` | Restores each node’s original `hidden` and collision mask; new nodes continue to be tracked |
-| God Mode | Clears pipe collision masks | Restores masks; if the bird is inside a pipe body, reseeds a valid formation ahead of the bird so the next frame cannot instantly kill |
-| Infinite Score | Pins the score label to `INF` | Restores the captured label text |
-| High Score | Reads `score.dat` (int32 best, int32 plays) and `NSUserDefaults“bestScore”`, stores the originals, writes `INT32_MAX` | Restores both the file and defaults to the captured originals |
+| No Pipes | Hides detected pipe nodes and clears their collision masks | Restores each node’s original `hidden` and collision mask; new nodes continue to be tracked |
+| God Mode | Clears collision masks on detected pipes; repairs game-over state for the frame | Restores masks; if the bird is inside a pipe body, reseeds a valid formation ahead of the bird |
+| Infinite Score | Pins the score label to `INF` in the arm64 SpriteKit path (display only) | Restores the captured label text. The legacy 32-bit core increments the engine score instead |
+| High Score | Writes `score.dat` (int32 best, plays) and `NSUserDefaults` `bestScore`, stores originals | Restores both the file and defaults to the captured originals |
+
+**What is real vs display-only:** the arm64 build can really hide/clear pipes
+and pin a visible score label, but it does not rewrite the game’s internal
+score, physics, or fly/speed/gap logic. God Mode covers pipe collisions, not
+the ground or every other body. High Score only works if the target app reads
+the same `score.dat`/defaults keys. If no pipe nodes or score label are found,
+the status line says “hook required” instead of pretending the toggle worked.
+The legacy `Cheats.c` core has real 1.2 engine cheats (including per-frame
+infinite score and collision repair) but is not wired into the arm64 build; it
+needs a verified `game_frame` hook for a specific IPA. See
+[CHEATS_RESEARCH.md](CHEATS_RESEARCH.md) for the current research, source
+links, and the 1.2 file/edit methods.
 
 No cheat rewrites `atlas.txt` at runtime. The old patcher only matched
 three-field lines while the real file has seven fields, so it was a no-op that
