@@ -143,7 +143,7 @@ static void applySceneCheats(void) {
     SKView *view = findSKView(g_window);
     if (!view || !view.scene) return;
     SKScene *scene = view.scene;
-    CGFloat midY = CGRectMidY(scene.frame);
+    CGFloat midY = CGRectGetMidY(scene.frame);
     walkNode(scene, ^(SKNode *node) {
         if (![node isKindOfClass:[SKSpriteNode class]]) return;
         BOOL pipe = NO;
