@@ -15,6 +15,7 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/theos/theos.git "$HOME/theos"
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+          echo "THEOS_MAKE_PATH=$HOME/theos/make" >> "$GITHUB_ENV"
 
       - name: Show SDK
         run: xcodebuild -sdk iphoneos -version || true
