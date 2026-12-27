@@ -973,7 +973,7 @@ static void buildPanel(void) {
     g_titleGlitchB = [[UILabel alloc] initWithFrame:g_titleLabel.frame];
     g_titleGlitchB.text = @"XERX";
     g_titleGlitchB.font = [UIFont boldSystemFontOfSize:20.0f];
-    g_titleGlitchB.textColor = [UIColor colorWithRed:0.35f green:0.90f blue:1.0f alpha:1.0f];
+    g_titleGlitchB.textColor = accentViolet();
     g_titleGlitchB.alpha = 0.0f;
     g_titleGlitchB.userInteractionEnabled = NO;
     [g_titleRow addSubview:g_titleGlitchB];
