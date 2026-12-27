@@ -1,9 +1,10 @@
 # flappybird-ios
 
-A Theos tweak for Flappy Bird with a floating “Flappy Mods” panel. Each toggle
+A Theos tweak for Flappy Bird with a floating “XERX” panel. Each toggle
 captures the value it changes and restores it when switched off; **Reset all**
 returns every captured value to the default. The panel is a bottom sheet with
-icons, one-line explanations, an active-count pill, and an honest status line.
+Flaticon icons, one-line explanations, an active-count pill, per-cheat progress
+bars, and an honest status line.
 
 > The current build is arm64 and uses the SpriteKit scene/score-label path. The
 > 32-bit ARMv7 cheat core (`Cheats.c`) is separate and is covered by host tests;
@@ -11,18 +12,27 @@ icons, one-line explanations, an active-count pill, and an honest status line.
 
 ## GUI behaviour
 
-* Floating 56 pt bird button in the bottom-right, above the home indicator, with
-  an active-count badge. It hides while the panel is open.
+* Floating 56 pt circular bird button in the bottom-right, above the home
+  indicator, with an active-count badge and a dark 44 pt inner disc. It hides
+  while the panel is open.
 * Bottom sheet: 12 pt side margins, 22 pt corners, dark material (solid under
-  Reduce Transparency), 2 px cyan→violet accent bar, hairline border, soft
-  shadow. Width is screen-aware (max 420 pt, 260 pt floor).
-* Header: 32 pt bird mark, 17 pt title, subtitle, status pill (“N active”/
-  “idle”), and a minimize button. The title has a slow hue/pulse; motion is
-  instant under Reduce Motion.
-* Four 58 pt rows: 30 pt icon tile, 14 pt name, 10.5 pt explanation, 8 pt state
-  dot, 60 pt switch. Active rows get a teal tint and a light icon.
+  Reduce Transparency), animated 2 pt rainbow border, 1 pt rainbow divider,
+  2 px rainbow accent bar, hairline border, soft shadow. Width is screen-aware
+  (max 420 pt, 280 pt floor); height is 382 pt by default and resizes to a
+  620 pt maximum, clamped to the available screen.
+* Header: 36 pt bird mark, 20 pt animated glitch “XERX” title, subtitle,
+  status pill (“N active”/“idle”), and a minimize button. The title has a
+  red/cyan glitch slice plus a slow hue/pulse; motion is instant under Reduce
+  Motion.
+* Four 58 pt rows: 34 pt icon tile with a 22 pt Flaticon glyph, 14 pt name,
+  10.5 pt explanation, 8 pt state dot, 60 pt switch, and a 4 pt rainbow
+  progress track at the bottom that sweeps left-to-right while the cheat is on.
+  Active rows get a teal tint and a light icon; off rows hide the progress bar.
 * Footer: “Reset all” and a two-line status line (green = restored, cyan = on,
   amber = hook required, red = write failure).
+* Resize handle: a 30 pt round lower-right grip with a yellow triangle. Hold and
+  drag to resize the panel; the handle stays pinned to the bottom-right corner
+  and the panel clamps to 280–420 x 382–620 pt (or the smaller screen limit).
 * Open/close use a damped spring (instant under Reduce Motion) and a light
   haptic. Toggles persist under the `fbios.*` keys.
 * A 0.5 s sync timer only discovers new pipe nodes (new rounds) and refreshes
@@ -95,7 +105,8 @@ jailbroken/rootless device Substrate/ElleKit loads it, no code signing needed.
 
 See `DESIGN.md` for the design research, layout, states, the force-close
 analysis, and the full cheat surface from the 1.2 decompilation. See
-`design/mockup.html` for the visual reference.
+`design/mockup.html` for the visual reference and `design/ICON_CREDITS.md` for
+the Flaticon attribution.
 
 ## Research notes
 

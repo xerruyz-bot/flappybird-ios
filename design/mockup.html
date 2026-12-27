@@ -3,11 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Flappy Mods — design mockup</title>
+<title>XERX — mod menu mockup</title>
 <style>
+  @property --angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
   :root {
     --bg: #070a10;
-    --surface: rgba(15, 20, 30, 0.94);
+    --surface: rgba(13, 19, 29, 0.96);
     --surface-2: rgba(255, 255, 255, 0.045);
     --line: rgba(255, 255, 255, 0.10);
     --text: #f2f6fb;
@@ -35,8 +40,8 @@
   }
   .phone {
     position: relative;
-    width: 390px;
-    height: 844px;
+    width: min(390px, calc(100vw - 24px));
+    height: var(--phone-h, 844px);
     border-radius: 46px;
     overflow: hidden;
     background: linear-gradient(180deg, #101826, #080b11 60%);
@@ -69,8 +74,9 @@
   }
   .bird {
     position: absolute;
-    left: 158px; top: 330px;
+    left: 50%; top: 330px;
     width: 62px; height: 62px;
+    transform: translateX(-50%);
     filter: drop-shadow(0 8px 24px rgba(0,0,0,0.45));
   }
   .island {
@@ -107,28 +113,29 @@
     z-index: 40;
   }
 
-  /* Floating action button */
+  /* Floating circular action button */
   .fab {
     position: absolute;
     right: 18px; bottom: 40px;
     width: 58px; height: 58px;
     border-radius: 50%;
-    border: 1px solid rgba(255,255,255,0.22);
-    background: conic-gradient(from 210deg, #63d7ff, #a78bfa 55%, #63d7ff);
+    border: 1px solid rgba(255,255,255,0.25);
+    background: conic-gradient(from 210deg, #ff4d5e, #ff9f43, #f7d94a, #4ade80, #4cc9f0, #a78bfa, #f472b6, #ff4d5e);
     box-shadow: 0 12px 30px rgba(0,0,0,0.55), 0 0 26px rgba(99,215,255,0.35);
     display: grid;
     place-items: center;
     z-index: 30;
   }
-  .fab:before {
-    content: "";
-    position: absolute;
-    inset: 4px;
+  .fab-inner {
+    width: 44px; height: 44px;
     border-radius: 50%;
     background: #101722;
-    border: 1px solid rgba(255,255,255,0.10);
+    border: 1px solid rgba(255,255,255,0.12);
+    display: grid;
+    place-items: center;
+    overflow: hidden;
   }
-  .fab svg { position: relative; z-index: 1; width: 30px; height: 30px; }
+  .fab-inner img { width: 26px; height: 26px; object-fit: contain; }
   .badge {
     position: absolute;
     right: -2px; top: -4px;
@@ -145,29 +152,41 @@
     z-index: 2;
   }
 
-  /* Panel */
+  /* Panel with animated rainbow border */
   .panel {
     position: absolute;
-    left: 12px; right: 12px; bottom: 30px;
+    left: 12px; right: auto; bottom: 30px;
     z-index: 35;
+    width: 366px; height: 382px;
     border-radius: var(--radius);
-    background:
-      linear-gradient(180deg, rgba(255,255,255,0.055), transparent 38%),
-      var(--surface);
-    border: 1px solid var(--line);
+    background: var(--surface);
     box-shadow: 0 30px 90px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.08);
     padding: 14px 14px 12px;
     backdrop-filter: blur(26px) saturate(140%);
   }
-  .panel:before {
+  .panel::before {
     content: "";
     position: absolute;
-    left: 16px; right: 16px; top: 0;
-    height: 2px;
-    background: linear-gradient(90deg, var(--cyan), var(--violet));
-    border-radius: 0 0 2px 2px;
-    opacity: 0.95;
+    inset: 0;
+    border-radius: 28px;
+    padding: 2px;
+    background:
+      conic-gradient(from var(--angle), #ff4d5e, #ff9f43, #f7d94a, #4ade80, #4cc9f0, #a78bfa, #f472b6, #ff4d5e) border-box,
+      linear-gradient(var(--surface), var(--surface)) padding-box;
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    animation: rainbow-spin 8s linear infinite;
+    z-index: 0;
   }
+  .panel > * { position: relative; z-index: 1; }
+  @keyframes rainbow-spin { to { --angle: 360deg; } }
+
   .header {
     display: flex;
     align-items: center;
@@ -176,20 +195,49 @@
   }
   .mark {
     width: 36px; height: 36px;
-    border-radius: 12px;
+    border-radius: 50%;
     display: grid;
     place-items: center;
     background: linear-gradient(145deg, rgba(99,215,255,0.22), rgba(167,139,250,0.18));
     border: 1px solid rgba(255,255,255,0.14);
     box-shadow: inset 0 1px 0 rgba(255,255,255,0.16);
+    flex: 0 0 auto;
   }
-  .mark svg { width: 21px; height: 21px; }
+  .mark img { width: 22px; height: 22px; object-fit: contain; filter: drop-shadow(0 0 6px rgba(99,215,255,0.45)); }
   .titles { min-width: 0; flex: 1; }
+  .title-wrap { position: relative; height: 26px; }
   .title {
-    font-size: 17px;
+    position: relative;
+    font-size: 20px;
     line-height: 1.1;
-    font-weight: 720;
-    letter-spacing: -0.2px;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+    color: #eaf7ff;
+    text-shadow: 0 0 14px rgba(99,215,255,0.55);
+    white-space: nowrap;
+  }
+  .title::before, .title::after {
+    content: "XERX";
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .title::before { color: #ff4d6d; animation: glitch-a 2.4s steps(2, end) infinite; }
+  .title::after { color: #4cc9f0; animation: glitch-b 2.9s steps(2, end) infinite; }
+  @keyframes glitch-a {
+    0%, 92%, 100% { opacity: 0; transform: translate(0, 0); }
+    93% { opacity: 0.85; transform: translate(-2px, -1px); }
+    94% { opacity: 0; transform: translate(1px, 1px); }
+    96% { opacity: 0.7; transform: translate(2px, 0); }
+    97% { opacity: 0; transform: translate(-1px, 2px); }
+  }
+  @keyframes glitch-b {
+    0%, 88%, 100% { opacity: 0; transform: translate(0, 0); }
+    89% { opacity: 0.8; transform: translate(2px, 1px); }
+    90% { opacity: 0; transform: translate(-1px, -1px); }
+    93% { opacity: 0.65; transform: translate(-2px, 0); }
+    94% { opacity: 0; transform: translate(1px, -2px); }
   }
   .subtitle {
     margin-top: 2px;
@@ -210,6 +258,7 @@
     background: rgba(34, 197, 94, 0.14);
     border: 1px solid rgba(34, 197, 94, 0.32);
     white-space: nowrap;
+    flex: 0 0 auto;
   }
   .pill .dot {
     width: 6px; height: 6px;
@@ -225,8 +274,19 @@
     background: rgba(255,255,255,0.055);
     border: 1px solid rgba(255,255,255,0.09);
     color: var(--muted);
+    flex: 0 0 auto;
   }
-  .icon-btn svg { width: 15px; height: 15px; }
+  .icon-btn img { width: 15px; height: 15px; object-fit: contain; }
+
+  .header-line {
+    height: 1px;
+    margin: 0 12px 8px;
+    background: linear-gradient(90deg, #ff4d5e, #ff9f43, #f7d94a, #4ade80, #4cc9f0, #a78bfa, #f472b6, #ff4d5e);
+    background-size: 300% 100%;
+    animation: line-flow 6s linear infinite;
+    opacity: 0.9;
+  }
+  @keyframes line-flow { to { background-position: 300% 0; } }
 
   .section {
     display: flex;
@@ -247,6 +307,7 @@
   }
 
   .row {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 11px;
@@ -255,6 +316,7 @@
     border-radius: 16px;
     border: 1px solid transparent;
     transition: background 160ms ease, border-color 160ms ease;
+    overflow: hidden;
   }
   .row.active {
     background: linear-gradient(90deg, rgba(99,215,255,0.10), rgba(167,139,250,0.05));
@@ -269,18 +331,21 @@
     border: 1px solid rgba(255,255,255,0.08);
     color: #b9c6d6;
     flex: 0 0 auto;
+    overflow: hidden;
   }
-  .row-icon svg { width: 19px; height: 19px; }
+  .row-icon img { width: 22px; height: 22px; object-fit: contain; }
   .row.active .row-icon {
-    color: #071019;
-    background: linear-gradient(145deg, #9be8ff, #b8a2ff);
-    border-color: transparent;
+    background: linear-gradient(145deg, rgba(99,215,255,0.25), rgba(167,139,250,0.20));
+    border-color: rgba(99,215,255,0.28);
   }
   .row-body { flex: 1; min-width: 0; }
   .row-name {
     font-size: 13.8px;
     font-weight: 650;
     letter-spacing: -0.1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .row-sub {
     margin-top: 1px;
@@ -308,7 +373,6 @@
     border: 1px solid rgba(255,255,255,0.10);
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 0;
     flex: 0 0 auto;
   }
   .switch .knob {
@@ -329,6 +393,33 @@
     transform: translateX(-100%);
     background: #fff;
   }
+  .row-progress {
+    position: absolute;
+    left: 12px; right: 12px; bottom: 7px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.08);
+    overflow: hidden;
+    display: none;
+  }
+  .row.active .row-progress { display: block; }
+  .row-progress i {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, #ff4d5e, #ff9f43, #f7d94a, #4ade80, #4cc9f0, #a78bfa, #f472b6, #ff4d5e);
+    transform: scaleX(0);
+    transform-origin: left center;
+    animation: sweep 1.6s linear infinite;
+  }
+  @keyframes sweep {
+    0% { transform: scaleX(0); }
+    45% { transform: scaleX(1); }
+    55% { transform: scaleX(1); }
+    100% { transform: scaleX(0); }
+  }
+
   .footer {
     display: flex;
     align-items: center;
@@ -354,113 +445,262 @@
   }
   .status strong { color: #a9b8cc; font-weight: 650; }
   .dim { color: #66738a; }
-  .hidden { display: none; }
+
+  /* Resize affordance: lower-right triangle grip */
+  .resize-handle {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.16);
+    display: grid;
+    place-items: center;
+    z-index: 3;
+    touch-action: none;
+    cursor: nwse-resize;
+  }
+  .resize-handle .tri {
+    width: 18px;
+    height: 18px;
+    background: linear-gradient(135deg, #f7d94a, #ff9f43);
+    clip-path: polygon(0 100%, 100% 100%, 100% 0);
+    filter: drop-shadow(0 1px 2px rgba(0,0,0,0.45));
+  }
+  .resize-handle:active { background: rgba(255,255,255,0.16); }
+
+  .hidden { display: none !important; }
+  @media (prefers-reduced-motion: reduce) {
+    .panel::before, .header-line, .title::before, .title::after, .row-progress i {
+      animation: none !important;
+    }
+  }
 </style>
 </head>
 <body>
-<div class="phone">
+<div class="phone" id="phone">
   <div class="game">
     <div class="score">1284</div>
-    <svg class="bird" viewBox="0 0 64 64" aria-hidden="true">
-      <circle cx="32" cy="32" r="30" fill="#63d7ff" opacity="0.18"/>
-      <circle cx="32" cy="32" r="24" fill="#f8fbff"/>
-      <path d="M20 33 L35 24 L35 42 Z" fill="#223044"/>
-      <path d="M41 29 L54 32 L41 36 Z" fill="#ffd166"/>
-      <circle cx="39" cy="29" r="3.2" fill="#101820"/>
-      <path d="M24 43 Q32 50 42 42" stroke="#223044" stroke-width="3" fill="none" stroke-linecap="round"/>
-    </svg>
+    <img class="bird" src="../assets/flaticon/bird.png" alt="">
     <div class="island"></div>
     <div class="notch"></div>
     <div class="home-bar"></div>
 
-    <button class="fab" aria-label="Open mods menu">
-      <span class="badge">2</span>
-      <svg viewBox="0 0 24 24" fill="none">
-        <path d="M12 3.5c2.2 0 3.2 1.2 3.2 3.1 0 2.1-1.1 3.5-2.6 4.7-1.5 1.2-2.4 2.4-2.4 4.1 0 1.6 1.2 2.7 2.9 2.7 1.5 0 2.5-.8 3.3-1.6l-1.9-2.5c.3-.4.5-.9.5-1.4 0-1.1-.9-2-2-2h-3.2c-1.1 0-2 .9-2 2 0 .5.2 1 .5 1.4L7 12c.8.8 1.8 1.6 3.3 1.6 1.7 0 2.9-1.1 2.9-2.7 0-1.7-1-2.9-2.4-4.1C8.9 10.1 7.8 8.6 7.8 6.6 7.8 4.7 9.8 3.5 12 3.5Z" fill="#0b1220"/>
-      </svg>
+    <button class="fab" aria-label="Open mods menu" id="fab">
+      <span class="badge" id="badge">2</span>
+      <span class="fab-inner"><img src="../assets/flaticon/bird.png" alt=""></span>
     </button>
 
-    <div class="panel">
+    <div class="panel" id="panel">
       <div class="header">
-        <div class="mark">
-          <svg viewBox="0 0 24 24" fill="none">
-            <path d="M12 3.2c2 0 2.9 1.1 2.9 2.9 0 1.9-1 3.2-2.4 4.3-1.4 1.1-2.2 2.2-2.2 3.8 0 1.5 1.1 2.5 2.7 2.5 1.4 0 2.3-.7 3.1-1.5l-1.7-2.2c.3-.4.4-.8.4-1.3 0-1-.8-1.8-1.8-1.8H9.6c-.9 0-1.7.8-1.7 1.7 0 .4.1.8.3 1.1L6.5 12c1.1-1 2.4-1.8 4-1.8 1.6 0 2.7.9 2.7 2.6 0 1.6-1 2.8-2.7 4.4 1 1.1 2.4 1.8 4 1.8 2.1 0 3.7-1.4 3.7-3.2 0-2.1-1.5-3.6-3.7-5.1-1.1-1.1-1.7-2.2-1.7-3.4 0-1.8 1.2-2.9 3.2-2.9Z" fill="#0b1220"/>
-          </svg>
-        </div>
+        <div class="mark"><img src="../assets/flaticon/bird.png" alt=""></div>
         <div class="titles">
-          <div class="title">Flappy Mods</div>
+          <div class="title-wrap"><div class="title">XERX</div></div>
           <div class="subtitle">4 cheats · live · restored on off</div>
         </div>
-        <div class="pill"><span class="dot"></span>2 active</div>
-        <div class="icon-btn" aria-label="Minimize">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
-        </div>
+        <div class="pill" id="pill"><span class="dot"></span><span id="pillText">2 active</span></div>
+        <button class="icon-btn" id="minimize" aria-label="Minimize">
+          <img src="../assets/flaticon/close.png" alt="">
+        </button>
       </div>
-
+      <div class="header-line"></div>
       <div class="section">Gameplay</div>
 
-      <div class="row active">
-        <div class="row-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16v4H4zM4 14h16v4H4z"/><path d="M8 6v10M16 6v10"/></svg>
-        </div>
+      <div class="row active" data-cheat="0">
+        <div class="row-icon"><img src="../assets/flaticon/pipe.png" alt=""></div>
         <div class="row-body">
           <div class="row-name">No Pipes</div>
           <div class="row-sub">Pipe pairs stay off-screen</div>
         </div>
-        <div class="state">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12.5l5 5L20 6.5"/></svg>
-        </div>
-        <div class="switch on"><span class="knob"></span></div>
+        <div class="state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12.5l5 5L20 6.5"/></svg></div>
+        <div class="switch on" role="switch" aria-checked="true"><span class="knob"></span></div>
+        <div class="row-progress"><i></i></div>
       </div>
 
-      <div class="row active">
-        <div class="row-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 19 6v5.5c0 4.4-2.9 7.6-7 9-4.1-1.4-7-4.6-7-9V6l7-2.5Z"/><path d="M9 12.2l2.1 2.1 4-4.2"/></svg>
-        </div>
+      <div class="row active" data-cheat="1">
+        <div class="row-icon"><img src="../assets/flaticon/god.png" alt=""></div>
         <div class="row-body">
           <div class="row-name">God Mode</div>
           <div class="row-sub">No collisions, no game over</div>
         </div>
-        <div class="state">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12.5l5 5L20 6.5"/></svg>
-        </div>
-        <div class="switch on"><span class="knob"></span></div>
+        <div class="state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12.5l5 5L20 6.5"/></svg></div>
+        <div class="switch on" role="switch" aria-checked="true"><span class="knob"></span></div>
+        <div class="row-progress"><i></i></div>
       </div>
 
-      <div class="row">
-        <div class="row-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 12h16M4 7h9M4 17h9M17 8l4 4-4 4"/></svg>
-        </div>
+      <div class="row" data-cheat="2">
+        <div class="row-icon"><img src="../assets/flaticon/infinite.png" alt=""></div>
         <div class="row-body">
           <div class="row-name">Infinite Score</div>
           <div class="row-sub">Score climbs while you fly</div>
         </div>
-        <div class="state">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 8.5v7M9.5 10.2c0-1 1.1-1.7 2.5-1.7s2.5.7 2.5 1.8-1.1 1.9-2.5 2.2-2.5.9-2.5 2.1 1.1 1.9 2.5 1.9 2.5-.7 2.5-1.8"/></svg>
-        </div>
-        <div class="switch"><span class="knob"></span></div>
+        <div class="state"></div>
+        <div class="switch" role="switch" aria-checked="false"><span class="knob"></span></div>
+        <div class="row-progress"><i></i></div>
       </div>
 
-      <div class="row">
-        <div class="row-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21V8.5A3.5 3.5 0 0 1 11.5 5H16a1 1 0 0 1 1 1V12a3 3 0 1 1-3 3"/><path d="M8 21h8"/></svg>
-        </div>
+      <div class="row" data-cheat="3">
+        <div class="row-icon"><img src="../assets/flaticon/trophy.png" alt=""></div>
         <div class="row-body">
           <div class="row-name">High Score</div>
           <div class="row-sub">Sets and restores score.dat</div>
         </div>
-        <div class="state">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.8"/></svg>
-        </div>
-        <div class="switch"><span class="knob"></span></div>
+        <div class="state"></div>
+        <div class="switch" role="switch" aria-checked="false"><span class="knob"></span></div>
+        <div class="row-progress"><i></i></div>
       </div>
 
       <div class="footer">
-        <button class="reset">Reset all</button>
+        <button class="reset" id="reset">Reset all</button>
         <div class="status"><strong>Immediate</strong> · <span class="dim">off restores defaults</span></div>
+      </div>
+
+      <div class="resize-handle" id="resizeHandle" aria-label="Resize panel">
+        <div class="tri"></div>
       </div>
     </div>
   </div>
 </div>
+
+<script>
+  const panel = document.getElementById('panel');
+  const handle = document.getElementById('resizeHandle');
+  const phone = document.getElementById('phone');
+  const pillText = document.getElementById('pillText');
+  const badge = document.getElementById('badge');
+  const rows = Array.from(document.querySelectorAll('.row'));
+  const switches = Array.from(document.querySelectorAll('.switch'));
+
+  const MIN_W = 280, MAX_W = 420, MIN_H = 382, MAX_H = 620;
+  let W = 366, H = 382;
+  let dragging = false;
+  let startX = 0, startY = 0, startW = 0, startH = 0;
+
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+  function maxW() {
+    return clamp(phone.clientWidth - 24, MIN_W, MAX_W);
+  }
+  function maxH() {
+    return clamp(phone.clientHeight - 80, MIN_H, MAX_H);
+  }
+
+  function applySize() {
+    const wMax = maxW();
+    const hMax = maxH();
+    const shownW = clamp(W, Math.min(MIN_W, wMax), wMax);
+    const shownH = clamp(H, Math.min(MIN_H, hMax), hMax);
+    panel.style.width = shownW + 'px';
+    panel.style.height = shownH + 'px';
+    panel.style.left = '12px';
+    panel.style.right = 'auto';
+    panel.style.bottom = '30px';
+    void panel.offsetWidth;
+  }
+
+  function updatePill() {
+    const n = rows.filter(r => r.classList.contains('active')).length;
+    pillText.textContent = n === 0 ? 'idle' : n + ' active';
+    badge.textContent = String(n);
+  }
+
+  function setActive(row, on) {
+    row.classList.toggle('active', on);
+    const sw = row.querySelector('.switch');
+    if (sw) {
+      sw.classList.toggle('on', on);
+      sw.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
+    updatePill();
+  }
+
+  rows.forEach((row, i) => {
+    const sw = row.querySelector('.switch');
+    sw.addEventListener('click', () => {
+      const on = !row.classList.contains('active');
+      setActive(row, on);
+      sw.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+  });
+
+  document.getElementById('minimize').addEventListener('click', () => {
+    panel.classList.toggle('hidden');
+  });
+  document.getElementById('reset').addEventListener('click', () => {
+    rows.forEach(r => setActive(r, false));
+  });
+
+  handle.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    startX = e.clientX; startY = e.clientY;
+    startW = W; startH = H;
+    try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+    e.preventDefault();
+  });
+  handle.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    W = startW + (e.clientX - startX);
+    H = startH + (e.clientY - startY);
+    applySize();
+  });
+  const endDrag = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    try { handle.releasePointerCapture(e.pointerId); } catch (_) {}
+  };
+  handle.addEventListener('pointerup', endDrag);
+  handle.addEventListener('pointercancel', endDrag);
+
+  // Test hooks used by the layout/resize verification.
+  window.__resizePanelBy = (dx, dy) => {
+    W = W + dx;
+    H = H + dy;
+    applySize();
+  };
+  window.__setPhoneSize = (w, h) => {
+    phone.style.width = w + 'px';
+    phone.style.height = h + 'px';
+    void phone.offsetWidth;
+    applySize();
+  };
+  window.__setActive = (i, on) => setActive(rows[i], on);
+  window.__guiMetrics = () => {
+    const pr = panel.getBoundingClientRect();
+    const hr = handle.getBoundingClientRect();
+    const phr = phone.getBoundingClientRect();
+    const icons = Array.from(document.querySelectorAll('.row-icon img')).map(img => {
+      const r = img.getBoundingClientRect();
+      const c = img.parentElement.getBoundingClientRect();
+      return { left: r.left - c.left, top: r.top - c.top, right: c.right - r.right, bottom: c.bottom - r.bottom,
+               w: r.width, h: r.height };
+    });
+    let contentRight = 0, contentBottom = 0;
+    panel.querySelectorAll('.header, .section, .row, .footer').forEach(el => {
+      const r = el.getBoundingClientRect();
+      contentRight = Math.max(contentRight, r.right - pr.left);
+      contentBottom = Math.max(contentBottom, r.bottom - pr.top);
+    });
+    return {
+      panel: { x: pr.x, y: pr.y, w: pr.width, h: pr.height, right: pr.right, bottom: pr.bottom,
+               styleW: panel.style.width, styleH: panel.style.height },
+      handle: { x: hr.x, y: hr.y, w: hr.width, h: hr.height, inside: hr.left >= pr.left && hr.right <= pr.right && hr.top >= pr.top && hr.bottom <= pr.bottom },
+      phone: { w: phone.clientWidth, h: phone.clientHeight, x: phr.x, y: phr.y, right: phr.right, bottom: phr.bottom },
+      insidePhone: pr.left >= phr.left - 0.5 && pr.right <= phr.right + 0.5 && pr.top >= phr.top - 0.5 && pr.bottom <= phr.bottom + 0.5,
+      contentRight, contentBottom,
+      overflowX: panel.scrollWidth > panel.clientWidth + 1,
+      overflowY: panel.scrollHeight > panel.clientHeight + 1,
+      activeProgressCount: document.querySelectorAll('.row.active .row-progress').length,
+      headerText: document.querySelector('.title').textContent,
+      fabRadius: getComputedStyle(document.getElementById('fab')).borderRadius,
+      iconGaps: icons,
+      animations: document.getAnimations().length
+    };
+  };
+
+  applySize();
+  updatePill();
+</script>
 </body>
 </html>

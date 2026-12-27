@@ -1,4 +1,4 @@
-# Flappy Mods — design research and redesign
+# XERX — design research and redesign
 
 ## Why the old panel felt basic
 
@@ -41,8 +41,8 @@ state visible, and the default always one tap away.
 ```
 ┌──────────────────────────────┐
 │  (accent bar)                │
-│  ▣ Flappy Mods      [2 active] − │
-│    4 cheats · live           │
+│  ▣ XERX           [2 active] − │
+│    4 cheats · live · progress  │
 │                              │
 │  GAMEPLAY                    │
 │  ▌ ▣ No Pipes     Pipes stay  [✓]◑│
@@ -58,15 +58,24 @@ state visible, and the default always one tap away.
 └──────────────────────────────┘
 ```
 
-* Floating button: 56 pt, bottom-right above the home indicator, gradient
-  bird mark, active-count badge. It hides while the panel is open.
+* Floating button: 56 pt circular, bottom-right above the home indicator,
+  rainbow gradient with a 44 pt dark inner disc and bird glyph, active-count
+  badge. It hides while the panel is open.
 * Panel: bottom sheet, 12 pt side margins, 22 pt corners, translucent dark
-  material (solid under Reduce Transparency), 2 px cyan→violet accent bar.
-* Header: 32 pt bird mark, 17 pt title, 11 pt subtitle, status pill, close
-  button. Title has a slow hue/pulse; the rest is calm.
-* Rows: 58 pt, 16 pt corner radius, 30 pt icon tile, 14 pt name, 10.5 pt
-  subline, 8 pt status dot, 60 pt switch. Active row uses a teal tint and a
-  light icon; inactive uses a hairline and muted icon.
+  material (solid under Reduce Transparency), animated 2 pt rainbow border,
+  1 pt rainbow divider under the header, 2 px rainbow accent bar. Width is
+  screen-aware (max 420 pt, 280 pt floor); height defaults to 382 pt and can
+  resize to 620 pt, clamped to the screen.
+* Header: 36 pt bird mark, 20 pt animated glitch “XERX” title (red/cyan slices),
+  11 pt subtitle, status pill, close button. The title also has a slow
+  hue/pulse; Reduce Motion freezes the glitch.
+* Rows: 58 pt, 16 pt corner radius, 34 pt icon tile with a 22 pt Flaticon glyph,
+  14 pt name, 10.5 pt subline, 8 pt status dot, 60 pt switch, and a 4 pt
+  rainbow progress track at the bottom. Active rows use a teal tint and a light
+  icon; inactive rows hide the progress bar.
+* Resize handle: 30 pt round lower-right grip with a yellow triangle; drag to
+  resize, with the handle pinned to the bottom-right corner. The panel clamps
+  to 280–420 x 382–620 pt (or the smaller screen limit).
 * Footer: “Reset all” plus a two-line status line. Status color: green for a
   confirmed restore, cyan for on, amber for unsupported/hook required, red for
   a write failure.

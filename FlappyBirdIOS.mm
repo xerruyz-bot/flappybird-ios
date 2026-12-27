@@ -1,7 +1,4 @@
-//
-// FlappyBirdIOS.mm
-//
-// Floating "Astroboy" mod menu for Flappy Bird.
+// Floating "XERX" mod menu for Flappy Bird.
 //
 // Safety rules enforced here:
 //   * No timer rewrites assets or mutates existing physics bodies. The 1s sync
@@ -20,6 +17,7 @@
 #import <stdint.h>
 #import <dispatch/dispatch.h>
 #import <objc/runtime.h>
+#import "FlaticonImages.h"
 
 // ---------------------------------------------------------------- preferences
 
@@ -50,6 +48,24 @@ static UIColor *accentViolet(void) {
     return [UIColor colorWithRed:0.66f green:0.55f blue:1.0f alpha:1.0f];
 }
 
+static NSArray<UIColor *> *rainbowColors(void) {
+    return @[
+        [UIColor colorWithRed:1.00f green:0.28f blue:0.35f alpha:1.0f],
+        [UIColor colorWithRed:1.00f green:0.58f blue:0.20f alpha:1.0f],
+        [UIColor colorWithRed:0.98f green:0.92f blue:0.28f alpha:1.0f],
+        [UIColor colorWithRed:0.35f green:0.92f blue:0.50f alpha:1.0f],
+        [UIColor colorWithRed:0.30f green:0.70f blue:1.00f alpha:1.0f],
+        [UIColor colorWithRed:0.58f green:0.45f blue:1.00f alpha:1.0f],
+        [UIColor colorWithRed:0.92f green:0.42f blue:0.90f alpha:1.0f],
+    ];
+}
+
+static CGPath roundedRectPath(CGRect rect, CGFloat radius) {
+    return [UIBezierPath bezierPathWithRoundedRect:rect
+                                   byRoundingCorners:(UIRectCornerAllCorners)
+                                     cornerRadii:CGSizeMake(radius, radius)].CGPath;
+}
+
 static BOOL reduceMotion(void) {
     return UIAccessibilityIsReduceMotionEnabled();
 }
@@ -73,6 +89,22 @@ static UILabel *g_status = nil;
 static UIButton *g_minimize = nil;
 static UILabel *g_pill = nil;
 static UIView *g_pillDot = nil;
+static UILabel *g_titleGlitchA = nil;
+static UILabel *g_titleGlitchB = nil;
+static UIView *g_resizeHandle = nil;
+static UIView *g_fabInner = nil;
+static UIView *g_rainbowBorder = nil;
+static CAGradientLayer *g_rainbowGradient = nil;
+static UIView *g_rainbowDivider = nil;
+static CAGradientLayer *g_dividerGradient = nil;
+static CGFloat g_panelW = 0.0f;
+static CGFloat g_panelH = 0.0f;
+static CGFloat g_resizeStartW = 0.0f;
+static CGFloat g_resizeStartH = 0.0f;
+static CGPoint g_resizeStart = CGPointZero;
+
+static UIView *g_rowProgressTrack[4];
+static CAShapeLayer *g_rowProgressFill[4];
 
 static UIView *g_rows[5];
 static UILabel *g_nameLabels[4];
@@ -140,6 +172,8 @@ static void updatePill(void) {
                                      : [UIColor colorWithRed:0.55 green:0.62 blue:0.72 alpha:1.0];
 }
 
+static void updateRowProgress(NSInteger index);
+
 static void updateRowAppearance(NSInteger index) {
     if (!g_rows[index]) return;
     BOOL on = toggleOn(g_keys[index]);
@@ -147,11 +181,48 @@ static void updateRowAppearance(NSInteger index) {
         ? [UIColor colorWithRed:0.10 green:0.20 blue:0.28 alpha:0.55]
         : [UIColor colorWithRed:1 green:1 blue:1 alpha:0.035];
     for (UIView *v in g_rows[index].subviews) {
-        if ([v isKindOfClass:[UIImageView class]]) ((UIImageView *)v).image = on ? g_icons[index][1] : g_icons[index][0];
+        if ([v isKindOfClass:[UIImageView class]]) {
+            UIImageView *iv = (UIImageView *)v;
+            iv.image = on ? g_icons[index][1] : g_icons[index][0];
+            iv.tintColor = on ? accentCyan()
+                             : [UIColor colorWithRed:0.72 green:0.80 blue:0.90 alpha:1.0];
+        }
     }
     g_dots[index].backgroundColor = on
         ? [UIColor colorWithRed:0.31 green:0.88 blue:0.51 alpha:1.0]
         : [UIColor colorWithRed:0.42 green:0.48 blue:0.58 alpha:1.0];
+    updateRowProgress(index);
+}
+
+static void layoutRowProgress(NSInteger index, CGRect rowFrame) {
+    if (!g_rowProgressTrack[index]) return;
+    CGFloat rowW = rowFrame.size.width;
+    g_rowProgressTrack[index].frame = CGRectMake(12, 51, rowW - 24, 4);
+    CAShapeLayer *fill = g_rowProgressFill[index];
+    if (fill) {
+        fill.path = [UIBezierPath bezierPathWithRect:CGRectMake(1, 1, rowW - 26, 2)].CGPath;
+    }
+}
+
+static void updateRowProgress(NSInteger index) {
+    if (!g_rowProgressTrack[index]) return;
+    BOOL on = toggleOn(g_keys[index]);
+    g_rowProgressTrack[index].hidden = !on;
+    if (!on) {
+        g_rowProgressFill[index].strokeEnd = 0;
+        [g_rowProgressFill[index] removeAnimationForKey:@"active"];
+        return;
+    }
+    CAShapeLayer *fill = g_rowProgressFill[index];
+    [fill removeAnimationForKey:@"active"];
+    fill.strokeEnd = 0;
+    CABasicAnimation *a = [CABasicAnimation animationWithKeyPath:@"strokeEnd"];
+    a.fromValue = @0;
+    a.toValue = @1;
+    a.duration = 1.6f;
+    a.repeatCount = 1e9f;
+    a.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+    [fill addAnimation:a forKey:@"active"];
 }
 
 // ---------------------------------------------------------------- SK backend
@@ -413,7 +484,7 @@ static void resetAll(void) {
 
 // ---------------------------------------------------------------- icons
 
-static UIImage *makeGlyphImage(NSString *kind, UIColor *color, CGFloat size) {
+static UIImage * __attribute__((unused)) makeGlyphImage(NSString *kind, UIColor *color, CGFloat size) {
     CGSize imageSize = CGSizeMake(size, size);
     UIGraphicsBeginImageContextWithOptions(imageSize, NO, 0);
     CGContextRef ctx = UIGraphicsGetCurrentContext();
@@ -484,7 +555,7 @@ static UIImage *makeGlyphImage(NSString *kind, UIColor *color, CGFloat size) {
     return img;
 }
 
-static UIImage *makeBirdImage(void) {
+static UIImage * __attribute__((unused)) makeBirdImage(void) {
     CGSize size = CGSizeMake(56, 56);
     UIGraphicsBeginImageContextWithOptions(size, NO, 0);
     CGContextRef ctx = UIGraphicsGetCurrentContext();
@@ -525,6 +596,7 @@ static CGRect layoutBounds(void) {
 }
 
 static CGFloat panelWidth(void) {
+    if (g_panelW > 0) return g_panelW;
     CGRect b = layoutBounds();
     CGFloat w = b.size.width - 24.0f;
     if (w > 420.0f) w = 420.0f;
@@ -533,6 +605,7 @@ static CGFloat panelWidth(void) {
 }
 
 static CGFloat panelHeight(void) {
+    if (g_panelH > 0) return g_panelH;
     // padding 12 + header 46 + 10 + section 18 + 8 + 4*58 + 8 + footer 36 + 12
     return 12 + 46 + 10 + 18 + 8 + 4 * 58 + 8 + 36 + 12;
 }
@@ -540,18 +613,50 @@ static CGFloat panelHeight(void) {
 static void tickTitle(NSTimer *timer) {
     (void)timer;
     if (!g_titleLabel) return;
-    g_phase += 0.16f;
+    if (reduceMotion()) {
+        if (g_titleGlitchA) g_titleGlitchA.alpha = 0.0f;
+        if (g_titleGlitchB) g_titleGlitchB.alpha = 0.0f;
+        g_titleLabel.textColor = [UIColor whiteColor];
+        g_titleRow.transform = CGAffineTransformIdentity;
+        return;
+    }
+    g_phase += 0.22f;
+    CGFloat dx = (CGFloat)(arc4random() % 21 - 10) / 100.0f;
+    CGFloat dy = (CGFloat)(arc4random() % 11 - 5) / 100.0f;
+    BOOL showA = (arc4random() % 100) < 38;
+    BOOL showB = (arc4random() % 100) < 38;
+    if (g_titleGlitchA) {
+        g_titleGlitchA.alpha = showA ? 0.85f : 0.0f;
+        g_titleGlitchA.transform = CGAffineTransformMakeTranslation(dx * 1.5f, dy);
+    }
+    if (g_titleGlitchB) {
+        g_titleGlitchB.alpha = showB ? 0.85f : 0.0f;
+        g_titleGlitchB.transform = CGAffineTransformMakeTranslation(-dx * 1.5f, -dy);
+    }
     g_hue = 0.52f + 0.26f * (0.5f + 0.5f * sinf(g_phase));
     g_titleLabel.textColor = [UIColor colorWithHue:g_hue
-                                        saturation:0.75f
-                                        brightness:1.0f
-                                             alpha:1.0f];
-    CGFloat s = 1.0f + 0.025f * sinf(g_phase * 1.4f);
+                                       saturation:0.90f
+                                       brightness:1.0f
+                                            alpha:1.0f];
+    CGFloat s = 1.0f + 0.012f * sinf(g_phase * 1.4f);
     g_titleRow.transform = CGAffineTransformMakeScale(s, s);
+}
+
+static void clampPanelSize(void) {
+    CGRect b = layoutBounds();
+    CGFloat maxW = MIN(420.0f, b.size.width - 24.0f);
+    CGFloat maxH = MIN(620.0f, b.size.height - 80.0f);
+    CGFloat minW = MIN(280.0f, maxW);
+    CGFloat minH = MIN(382.0f, maxH);
+    CGFloat cw = (g_panelW > 0) ? g_panelW : (b.size.width - 24.0f);
+    CGFloat ch = (g_panelH > 0) ? g_panelH : 382.0f;
+    g_panelW = MAX(minW, MIN(maxW, cw));
+    g_panelH = MAX(minH, MIN(maxH, ch));
 }
 
 static void layoutPanel(void) {
     if (!g_panel) return;
+    clampPanelSize();
     CGRect b = layoutBounds();
     CGFloat w = panelWidth();
     CGFloat h = panelHeight();
@@ -563,30 +668,42 @@ static void layoutPanel(void) {
     g_blur.frame = g_panel.bounds;
     g_accentBar.frame = CGRectMake(0, 0, w, 2);
     if (g_barGradient) g_barGradient.frame = g_accentBar.bounds;
+    if (g_rainbowBorder) {
+        g_rainbowBorder.frame = g_panel.bounds;
+        if (g_rainbowGradient) g_rainbowGradient.frame = g_rainbowBorder.bounds;
+    }
+    if (g_rainbowDivider) {
+        g_rainbowDivider.frame = CGRectMake(12, 63, w - 24, 1);
+        if (g_dividerGradient) g_dividerGradient.frame = g_rainbowDivider.bounds;
+    }
 
     // Header
     g_titleRow.frame = CGRectMake(0, 12, w, 46);
-    g_titleLabel.frame = CGRectMake(54, 8, w - 54 - 118, 30);
+    g_titleLabel.frame = CGRectMake(54, 8, w - 188, 30);
     g_titleLabel.textAlignment = NSTextAlignmentLeft;
+    if (g_titleGlitchA) g_titleGlitchA.frame = g_titleLabel.frame;
+    if (g_titleGlitchB) g_titleGlitchB.frame = g_titleLabel.frame;
     if (g_minimize) g_minimize.frame = CGRectMake(w - 44, 16, 30, 30);
     if (g_pill) g_pill.frame = CGRectMake(w - 14 - 78 - 34, 18, 78, 26);
 
     // Section + rows
     CGFloat rowsY = 88.0f;
+    CGFloat rowW = w - 20.0f;
     for (NSInteger i = 0; i < 4; i++) {
-        g_rows[i].frame = CGRectMake(10, rowsY + i * 58, w - 20, 58);
+        g_rows[i].frame = CGRectMake(10, rowsY + i * 58, rowW, 58);
         UIView *row = g_rows[i];
         // icon image view is subviews[0], name/sub labels are 1/2, dot 3, switch 4
         UIImageView *icon = (UIImageView *)row.subviews[0];
-        if (icon) icon.frame = CGRectMake(8, 14, 30, 30);
+        if (icon) icon.frame = CGRectMake(8, 12, 34, 34);
         UILabel *name = (UILabel *)row.subviews[1];
-        if (name) name.frame = CGRectMake(46, 7, w - 20 - 46 - 60 - 24 - 8, 20);
+        if (name) name.frame = CGRectMake(50, 7, rowW - 152, 20);
         UILabel *sub = (UILabel *)row.subviews[2];
-        if (sub) sub.frame = CGRectMake(46, 25, w - 20 - 46 - 60 - 24 - 8, 28);
+        if (sub) sub.frame = CGRectMake(50, 25, rowW - 152, 24);
         UIView *dot = (UIView *)row.subviews[3];
-        if (dot) dot.frame = CGRectMake(w - 20 - 60 - 24, 24, 8, 8);
+        if (dot) dot.frame = CGRectMake(rowW - 92, 24, 8, 8);
         UISwitch *sw = (UISwitch *)row.subviews[4];
-        if (sw) sw.frame = CGRectMake(w - 20 - 60 - 6, 13, 60, 32);
+        if (sw) sw.frame = CGRectMake(rowW - 68, 13, 60, 32);
+        layoutRowProgress(i, row.frame);
     }
 
     // Footer
@@ -597,14 +714,16 @@ static void layoutPanel(void) {
             if ([v isKindOfClass:[UIButton class]]) {
                 ((UIButton *)v).frame = CGRectMake(10, 6, 90, 28);
             } else if ([v isKindOfClass:[UILabel class]]) {
-                ((UILabel *)v).frame = CGRectMake(110, 4, w - 120, 30);
+                ((UILabel *)v).frame = CGRectMake(110, 4, w - 190, 30);
             }
         }
     }
 
-    g_status.frame = CGRectMake(110, 4, w - 120, 30);
+    g_status.frame = CGRectMake(110, 4, w - 190, 30);
     g_status.numberOfLines = 2;
     g_status.font = [UIFont systemFontOfSize:10.5f];
+
+    if (g_resizeHandle) g_resizeHandle.frame = CGRectMake(w - 44, h - 40, 30, 30);
 }
 
 static void haptic(void) {
@@ -671,6 +790,13 @@ static void hidePanel(void) {
     }
 }
 
+static void applyResize(CGFloat nw, CGFloat nh) {
+    g_panelW = nw;
+    g_panelH = nh;
+    clampPanelSize();
+    if (g_panel) layoutPanel();
+}
+
 // ---------------------------------------------------------------- proxy
 
 @interface FBProxy : NSObject
@@ -678,6 +804,7 @@ static void hidePanel(void) {
 - (void)switchChanged:(UISwitch *)sender;
 - (void)titleTick:(NSTimer *)timer;
 - (void)resetTapped:(id)sender;
+- (void)resizePan:(UIPanGestureRecognizer *)sender;
 @end
 
 @implementation FBProxy
@@ -699,6 +826,21 @@ static void hidePanel(void) {
     (void)sender;
     resetAll();
     haptic();
+}
+
+- (void)resizePan:(UIPanGestureRecognizer *)p {
+    if (p.state == UIGestureRecognizerStateBegan) {
+        g_resizeStartW = g_panelW;
+        g_resizeStartH = g_panelH;
+        g_resizeStart = [p locationInView:g_window];
+        haptic();
+    } else if (p.state == UIGestureRecognizerStateChanged ||
+               p.state == UIGestureRecognizerStateEnded) {
+        CGPoint p2 = [p locationInView:g_window];
+        applyResize(g_resizeStartW + (p2.x - g_resizeStart.x),
+                    g_resizeStartH + (p2.y - g_resizeStart.y));
+        if (p.state == UIGestureRecognizerStateEnded) haptic();
+    }
 }
 @end
 
@@ -731,8 +873,10 @@ static UIView *makePill(void) {
 
 static void buildPanel(void) {
     CGFloat w = panelWidth();
+    g_panelW = w;
+    g_panelH = panelHeight();
 
-    g_panel = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, panelHeight())];
+    g_panel = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, g_panelH)];
     g_panel.backgroundColor = [UIColor clearColor];
     g_panel.layer.cornerRadius = 22.0f;
     g_panel.layer.masksToBounds = YES;
@@ -756,35 +900,95 @@ static void buildPanel(void) {
 
     g_accentBar = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 2)];
     g_barGradient = [CAGradientLayer layer];
-    g_barGradient.colors = @[(id)accentCyan().CGColor, (id)accentViolet().CGColor];
+    g_barGradient.colors = rainbowColors();
     g_barGradient.startPoint = CGPointMake(0, 0.5);
     g_barGradient.endPoint = CGPointMake(1, 0.5);
     g_barGradient.frame = g_accentBar.bounds;
-    g_accentBar.layer.mask = g_barGradient;
+    [g_accentBar.layer addSublayer:g_barGradient];
     [g_panel addSubview:g_accentBar];
 
-    // Header
+    // Animated rainbow border: a rainbow gradient masked to a 2pt rounded rect.
+    g_rainbowBorder = [[UIView alloc] initWithFrame:g_panel.bounds];
+    g_rainbowBorder.userInteractionEnabled = NO;
+    g_rainbowBorder.layer.cornerRadius = 22;
+    g_rainbowBorder.layer.masksToBounds = YES;
+    g_rainbowGradient = [CAGradientLayer layer];
+    g_rainbowGradient.colors = rainbowColors();
+    g_rainbowGradient.frame = g_rainbowBorder.bounds;
+    g_rainbowGradient.startPoint = CGPointMake(0, 0);
+    g_rainbowGradient.endPoint = CGPointMake(1, 1);
+    [g_rainbowBorder.layer addSublayer:g_rainbowGradient];
+    CAShapeLayer *rainbowMask = [CAShapeLayer layer];
+    rainbowMask.path = roundedRectPath(g_rainbowBorder.bounds, 22);
+    rainbowMask.fillColor = [UIColor clearColor].CGColor;
+    rainbowMask.strokeColor = [UIColor whiteColor].CGColor;
+    rainbowMask.lineWidth = 2;
+    g_rainbowBorder.layer.mask = rainbowMask;
+    [g_panel addSubview:g_rainbowBorder];
+
+    // Slowly rotate the rainbow gradient under the clipped border.
+    CGAffineTransform rainbowBase = CGAffineTransformMakeScale(1.35, 1.35);
+    g_rainbowGradient.transform = CGAffineTransformRotate(rainbowBase, -0.18f);
+    CABasicAnimation *rainbowSpin = [CABasicAnimation animationWithKeyPath:@"transform"];
+    rainbowSpin.fromValue = [NSValue valueWithCGAffineTransform:CGAffineTransformRotate(rainbowBase, -0.18f)];
+    rainbowSpin.toValue = [NSValue valueWithCGAffineTransform:CGAffineTransformRotate(rainbowBase, 0.18f)];
+    rainbowSpin.duration = 5.0f;
+    rainbowSpin.autoreverses = YES;
+    rainbowSpin.repeatCount = 1e9f;
+    [g_rainbowGradient addAnimation:rainbowSpin forKey:@"rainbow"];
+
+    // Thin rainbow separator under the header.
+    g_rainbowDivider = [[UIView alloc] initWithFrame:CGRectMake(12, 63, w - 24, 1)];
+    g_dividerGradient = [CAGradientLayer layer];
+    g_dividerGradient.colors = rainbowColors();
+    g_dividerGradient.startPoint = CGPointMake(0, 0.5);
+    g_dividerGradient.endPoint = CGPointMake(1, 0.5);
+    g_dividerGradient.frame = g_rainbowDivider.bounds;
+    [g_rainbowDivider.layer addSublayer:g_dividerGradient];
+    [g_panel addSubview:g_rainbowDivider];
+
+    // Header: animated glitch "XERX", not the old product name.
     g_titleRow = [[UIView alloc] initWithFrame:CGRectMake(0, 12, w, 46)];
     g_titleLabel = [[UILabel alloc] initWithFrame:CGRectMake(54, 8, w - 54 - 118, 30)];
-    g_titleLabel.text = @"Flappy Mods";
-    g_titleLabel.font = [UIFont boldSystemFontOfSize:17.0f];
-    g_titleLabel.textColor = accentCyan();
+    g_titleLabel.text = @"XERX";
+    g_titleLabel.font = [UIFont boldSystemFontOfSize:20.0f];
+    g_titleLabel.textColor = [UIColor colorWithRed:0.92 green:0.97 blue:1.0 alpha:1.0];
     g_titleLabel.textAlignment = NSTextAlignmentLeft;
     g_titleLabel.numberOfLines = 1;
     g_titleLabel.layer.shadowColor = accentCyan().CGColor;
     g_titleLabel.layer.shadowOffset = CGSizeZero;
-    g_titleLabel.layer.shadowRadius = 10.0f;
-    g_titleLabel.layer.shadowOpacity = 0.55f;
+    g_titleLabel.layer.shadowRadius = 12.0f;
+    g_titleLabel.layer.shadowOpacity = 0.65f;
+    g_titleLabel.zIndex = 10;
     [g_titleRow addSubview:g_titleLabel];
 
-    UIView *mark = [[UIView alloc] initWithFrame:CGRectMake(14, 14, 32, 32)];
+    g_titleGlitchA = [[UILabel alloc] initWithFrame:g_titleLabel.frame];
+    g_titleGlitchA.text = @"XERX";
+    g_titleGlitchA.font = [UIFont boldSystemFontOfSize:20.0f];
+    g_titleGlitchA.textColor = [UIColor colorWithRed:1.0f green:0.25f blue:0.42f alpha:1.0f];
+    g_titleGlitchA.alpha = 0.0f;
+    g_titleGlitchA.zIndex = 11;
+    g_titleGlitchA.userInteractionEnabled = NO;
+    [g_titleRow addSubview:g_titleGlitchA];
+
+    g_titleGlitchB = [[UILabel alloc] initWithFrame:g_titleLabel.frame];
+    g_titleGlitchB.text = @"XERX";
+    g_titleGlitchB.font = [UIFont boldSystemFontOfSize:20.0f];
+    g_titleGlitchB.textColor = [UIColor colorWithRed:0.35f green:0.90f blue:1.0f alpha:1.0f];
+    g_titleGlitchB.alpha = 0.0f;
+    g_titleGlitchB.zIndex = 11;
+    g_titleGlitchB.userInteractionEnabled = NO;
+    [g_titleRow addSubview:g_titleGlitchB];
+
+    UIView *mark = [[UIView alloc] initWithFrame:CGRectMake(12, 14, 36, 36)];
     mark.backgroundColor = [UIColor colorWithRed:0.10 green:0.20 blue:0.28 alpha:0.9];
-    mark.layer.cornerRadius = 11;
+    mark.layer.cornerRadius = 18;
     mark.layer.borderWidth = 1;
     mark.layer.borderColor = [UIColor colorWithRed:1 green:1 blue:1 alpha:0.10].CGColor;
-    UIImageView *markImg = [[UIImageView alloc] initWithImage:makeBirdImage()];
-    markImg.frame = CGRectMake(8, 8, 16, 16);
+    UIImageView *markImg = [[UIImageView alloc] initWithImage:FlaticonImage(@"bird")];
+    markImg.frame = CGRectMake(7, 7, 22, 22);
     markImg.contentMode = UIViewContentModeScaleAspectFit;
+    markImg.tintColor = accentCyan();
     [mark addSubview:markImg];
     [g_titleRow addSubview:mark];
 
@@ -794,9 +998,11 @@ static void buildPanel(void) {
     g_minimize = [[UIButton alloc] initWithFrame:CGRectMake(w - 44, 16, 30, 30)];
     g_minimize.layer.cornerRadius = 10;
     g_minimize.backgroundColor = [UIColor colorWithRed:1 green:1 blue:1 alpha:0.08];
-    [g_minimize setTitle:@"—" forState:UIControlStateNormal];
-    g_minimize.titleLabel.font = [UIFont systemFontOfSize:22.0f];
-    g_minimize.tintColor = [UIColor whiteColor];
+    UIImageView *closeIcon = [[UIImageView alloc] initWithImage:FlaticonImage(@"close")];
+    closeIcon.frame = CGRectMake(7, 7, 16, 16);
+    closeIcon.contentMode = UIViewContentModeScaleAspectFit;
+    closeIcon.tintColor = [UIColor whiteColor];
+    [g_minimize addSubview:closeIcon];
     [g_minimize addTarget:g_proxy action:@selector(togglePanel:) forControlEvents:UIControlEventTouchUpInside];
     [g_titleRow addSubview:g_minimize];
 
@@ -811,26 +1017,31 @@ static void buildPanel(void) {
     [g_panel addSubview:section];
 
     // Rows
+    CGFloat rowW = w - 20.0f;
     for (NSInteger i = 0; i < 4; i++) {
-        UIView *row = [[UIView alloc] initWithFrame:CGRectMake(10, 88 + i * 58, w - 20, 58)];
+        UIView *row = [[UIView alloc] initWithFrame:CGRectMake(10, 88 + i * 58, rowW, 58)];
         row.backgroundColor = [UIColor colorWithRed:1 green:1 blue:1 alpha:0.035];
         row.layer.cornerRadius = 16;
         row.layer.borderWidth = 1;
         row.layer.borderColor = [UIColor colorWithRed:1 green:1 blue:1 alpha:0.05].CGColor;
         g_rows[i] = row;
 
-        UIImage *off = makeGlyphImage((i == 0 ? @"pipe" : (i == 1 ? @"god" : (i == 2 ? @"infinity" : @"trophy"))),
-                                     [UIColor colorWithRed:0.72 green:0.80 blue:0.90 alpha:1.0], 30);
-        UIImage *on = makeGlyphImage((i == 0 ? @"pipe" : (i == 1 ? @"god" : (i == 2 ? @"infinity" : @"trophy"))),
-                                    [UIColor colorWithRed:0.78 green:0.92 blue:1.0 alpha:1.0], 30);
-        g_icons[i][0] = off;
-        g_icons[i][1] = on;
+        NSString *iconName = (i == 0 ? @"pipe" : (i == 1 ? @"god" : (i == 2 ? @"infinite" : @"trophy")));
+        UIImage *iconImg = FlaticonImage(iconName);
+        g_icons[i][0] = iconImg;
+        g_icons[i][1] = iconImg;
 
-        UIImageView *icon = [[UIImageView alloc] initWithImage:off];
-        icon.frame = CGRectMake(8, 14, 30, 30);
+        UIImageView *icon = [[UIImageView alloc] initWithImage:iconImg];
+        icon.frame = CGRectMake(8, 12, 34, 34);
+        icon.contentMode = UIViewContentModeScaleAspectFit;
+        icon.backgroundColor = [UIColor colorWithRed:1 green:1 blue:1 alpha:0.06];
+        icon.layer.cornerRadius = 12;
+        icon.layer.borderWidth = 1;
+        icon.layer.borderColor = [UIColor colorWithRed:1 green:1 blue:1 alpha:0.08].CGColor;
+        icon.tintColor = [UIColor colorWithRed:0.72 green:0.80 blue:0.90 alpha:1.0];
         [row addSubview:icon];
 
-        UILabel *name = [[UILabel alloc] initWithFrame:CGRectMake(46, 7, w - 20 - 46 - 60 - 24 - 8, 20)];
+        UILabel *name = [[UILabel alloc] initWithFrame:CGRectMake(50, 7, rowW - 152, 20)];
         name.font = [UIFont systemFontOfSize:14.0f weight:UIFontWeightSemibold];
         name.textColor = [UIColor colorWithRed:0.95 green:0.96 blue:0.98 alpha:1.0];
         name.text = g_names[i];
@@ -838,7 +1049,7 @@ static void buildPanel(void) {
         [row addSubview:name];
         g_nameLabels[i] = name;
 
-        UILabel *sub = [[UILabel alloc] initWithFrame:CGRectMake(46, 25, w - 20 - 46 - 60 - 24 - 8, 28)];
+        UILabel *sub = [[UILabel alloc] initWithFrame:CGRectMake(50, 25, rowW - 152, 24)];
         sub.font = [UIFont systemFontOfSize:10.5f];
         sub.textColor = [UIColor colorWithRed:0.62 green:0.70 blue:0.82 alpha:1.0];
         sub.text = g_subs[i];
@@ -847,20 +1058,36 @@ static void buildPanel(void) {
         [row addSubview:sub];
         g_subLabels[i] = sub;
 
-        UIView *dot = [[UIView alloc] initWithFrame:CGRectMake(w - 20 - 60 - 24, 24, 8, 8)];
+        UIView *dot = [[UIView alloc] initWithFrame:CGRectMake(rowW - 92, 24, 8, 8)];
         dot.backgroundColor = [UIColor colorWithRed:0.42 green:0.48 blue:0.58 alpha:1.0];
         dot.layer.cornerRadius = 4;
         [row addSubview:dot];
         g_dots[i] = dot;
 
-        UISwitch *sw = [[UISwitch alloc] initWithFrame:CGRectMake(w - 20 - 60 - 6, 13, 60, 32)];
+        UISwitch *sw = [[UISwitch alloc] initWithFrame:CGRectMake(rowW - 68, 13, 60, 32)];
         sw.tintColor = accentCyan();
         sw.onTintColor = accentCyan();
         sw.tag = i;
         sw.on = toggleOn(g_keys[i]);
         [sw addTarget:g_proxy action:@selector(switchChanged:) forControlEvents:UIControlEventValueChanged];
         [row addSubview:sw];
-        g_switches[i] = sw;
+
+        // Active-state progress bar: a 4pt track with a rounded cyan fill that
+        // repeatedly sweeps left-to-right while the cheat is on.
+        UIView *track = [[UIView alloc] initWithFrame:CGRectMake(12, 51, rowW - 24, 4)];
+        track.backgroundColor = [UIColor colorWithRed:1 green:1 blue:1 alpha:0.08];
+        track.layer.cornerRadius = 2;
+        track.hidden = YES;
+        [row addSubview:track];
+        CAShapeLayer *fill = [CAShapeLayer layer];
+        fill.fillColor = [UIColor clearColor].CGColor;
+        fill.strokeColor = accentCyan().CGColor;
+        fill.lineWidth = 2.0f;
+        fill.lineCap = kCALineRound;
+        fill.strokeEnd = 0;
+        [track.layer addSublayer:fill];
+        g_rowProgressTrack[i] = track;
+        g_rowProgressFill[i] = fill;
 
         [g_panel addSubview:row];
     }
@@ -876,12 +1103,34 @@ static void buildPanel(void) {
     [reset addTarget:g_proxy action:@selector(resetTapped:) forControlEvents:UIControlEventTouchUpInside];
     [footer addSubview:reset];
 
-    g_status = [[UILabel alloc] initWithFrame:CGRectMake(110, 4, w - 120, 30)];
+    g_status = [[UILabel alloc] initWithFrame:CGRectMake(110, 4, w - 190, 30)];
     g_status.font = [UIFont systemFontOfSize:10.5f];
     g_status.textColor = [UIColor colorWithRed:0.72 green:0.86 blue:1.0 alpha:1.0];
     g_status.numberOfLines = 2;
     g_status.text = @"tweak ready · values restore on off";
     [footer addSubview:g_status];
+
+    // Resize handle: a round grip with a triangle affordance at the lower right.
+    g_resizeHandle = [[UIView alloc] initWithFrame:CGRectMake(w - 48, g_panelH - 48, 34, 34)];
+    g_resizeHandle.layer.cornerRadius = 17;
+    g_resizeHandle.backgroundColor = [UIColor colorWithRed:1 green:1 blue:1 alpha:0.08];
+    g_resizeHandle.layer.borderWidth = 1;
+    g_resizeHandle.layer.borderColor = [UIColor colorWithRed:1 green:1 blue:1 alpha:0.14].CGColor;
+    g_resizeHandle.userInteractionEnabled = YES;
+    CAShapeLayer *tri = [CAShapeLayer layer];
+    UIBezierPath *triPath = [UIBezierPath bezierPath];
+    [triPath moveToPoint:CGPointMake(10, 22)];
+    [triPath lineToPoint:CGPointMake(24, 22)];
+    [triPath lineToPoint:CGPointMake(24, 8)];
+    [triPath closePath];
+    tri.path = triPath.CGPath;
+    tri.fillColor = [UIColor colorWithRed:1.0f green:0.82f blue:0.35f alpha:1.0f].CGColor;
+    tri.strokeColor = [UIColor whiteColor].CGColor;
+    tri.lineWidth = 1.0f;
+    [g_resizeHandle.layer addSublayer:tri];
+    UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:g_proxy action:@selector(resizePan:)];
+    [g_resizeHandle addGestureRecognizer:pan];
+    [g_panel addSubview:g_resizeHandle];
 
     [g_window addSubview:g_panel];
     layoutPanel();
@@ -908,15 +1157,28 @@ static void buildFab(void) {
     g_fab.layer.shadowOpacity = 0.75f;
 
     g_fabGradient = [CAGradientLayer layer];
-    g_fabGradient.colors = @[(id)accentCyan().CGColor, (id)accentViolet().CGColor];
+    g_fabGradient.colors = rainbowColors();
     g_fabGradient.startPoint = CGPointMake(0, 0);
     g_fabGradient.endPoint = CGPointMake(1, 1);
+    g_fabGradient.cornerRadius = 28.0f;
+    g_fabGradient.masksToBounds = YES;
     g_fabGradient.frame = g_fab.bounds;
     [g_fab.layer addSublayer:g_fabGradient];
 
-    [g_fab setImage:makeBirdImage() forState:UIControlStateNormal];
-    [g_fab setImage:makeBirdImage() forState:UIControlStateHighlighted];
-    g_fab.adjustsImageWhenHighlighted = NO;
+    // Circular dark hub keeps the gradient from reading as a square button.
+    g_fabInner = [[UIView alloc] initWithFrame:CGRectMake(6, 6, 44, 44)];
+    g_fabInner.center = g_fab.center;
+    g_fabInner.backgroundColor = [UIColor colorWithRed:0.045f green:0.055f blue:0.09f alpha:0.98f];
+    g_fabInner.layer.cornerRadius = 22;
+    g_fabInner.layer.borderWidth = 1;
+    g_fabInner.layer.borderColor = [UIColor colorWithRed:1 green:1 blue:1 alpha:0.14].CGColor;
+    [g_fab addSubview:g_fabInner];
+
+    UIImageView *logo = [[UIImageView alloc] initWithImage:FlaticonImage(@"bird")];
+    logo.frame = CGRectMake(16, 16, 24, 24);
+    logo.contentMode = UIViewContentModeScaleAspectFit;
+    logo.tintColor = [UIColor whiteColor];
+    [g_fabInner addSubview:logo];
 
     CABasicAnimation *pulse = [CABasicAnimation animationWithKeyPath:@"transform.scale"];
     pulse.toValue = @1.06f;
@@ -934,7 +1196,14 @@ static void layoutChrome(void) {
     if (!g_window) return;
     CGRect b = g_window.bounds;
     if (g_fab) g_fab.frame = CGRectMake(b.size.width - 56 - 16.0f, b.size.height - 56 - 34.0f, 56, 56);
-    if (g_fabGradient) g_fabGradient.frame = g_fab.bounds;
+    if (g_fabGradient) {
+        g_fabGradient.frame = g_fab.bounds;
+        g_fabGradient.cornerRadius = 28.0f;
+    }
+    if (g_fabInner) {
+        g_fabInner.frame = CGRectMake(6, 6, 44, 44);
+        g_fabInner.center = g_fab.center;
+    }
     if (g_panel && !g_panel.hidden) layoutPanel();
 }
 
