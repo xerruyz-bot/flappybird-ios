@@ -17,6 +17,7 @@ jobs:
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
           MK="$(find "$HOME/theos" -name tweak.mk | head -n 1)"
           echo "THEOS_MAKE_PATH=$(dirname "$MK")" >> "$GITHUB_ENV"
+          "$HOME/theos/bin/update-theos"
           echo "using makefile: $MK"
 
       - name: Show SDK
