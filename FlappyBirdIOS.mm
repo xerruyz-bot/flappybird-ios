@@ -439,10 +439,17 @@ static void layoutChrome(void) {
 static BOOL g_autoShown = NO;
 static UIWindow *g_fallbackWindow = nil;
 
+static UIWindow *fbKeyWindow(void) {
+    for (UIWindow *w in [UIApplication sharedApplication].windows) {
+        if (w.isKeyWindow) return w;
+    }
+    return nil;
+}
+
 static void ensureGui(void) {
     if (!g_proxy) g_proxy = [[FBProxy alloc] init];
 
-    UIWindow *key = [UIApplication sharedApplication].keyWindow;
+    UIWindow *key = fbKeyWindow();
     UIWindow *target = key ?: g_fallbackWindow;
 
     if (!target) {
@@ -495,7 +502,7 @@ static void installObservers(void) {
     dispatch_once(&once, ^{
         [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidBecomeActiveNotification
                                                           object:nil
-                                                           queue:dispatch_get_main_queue()
+                                                           queue:[NSOperationQueue mainQueue]
                                                       usingBlock:^(NSNotification *note) {
             ensureGui();
         }];
