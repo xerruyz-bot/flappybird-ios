@@ -143,7 +143,7 @@ static void applySceneCheats(void) {
     SKView *view = findSKView(g_window);
     if (!view || !view.scene) return;
     SKScene *scene = view.scene;
-    CGFloat midY = scene.frame.midY;
+    CGFloat midY = CGRectMidY(scene.frame);
     walkNode(scene, ^(SKNode *node) {
         if (![node isKindOfClass:[SKSpriteNode class]]) return;
         BOOL pipe = NO;
@@ -464,13 +464,9 @@ static UIImage *makeBirdImage(void) {
     UIGraphicsBeginImageContextWithOptions(size, NO, 0);
     CGContextRef ctx = UIGraphicsGetCurrentContext();
 
-    CGFloat locations[] = {0.0f, 1.0f};
-    CGFloat components[] = {0.35f, 0.75f, 1.0f, 1.0f, 0.65f, 0.45f, 1.0f, 1.0f};
-    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-    CGGradientRef grad = CGGradientCreateColors(space, components, locations, 2);
-    CGContextDrawRadialGradient(ctx, grad, CGPointMake(28, 28), 6, CGPointMake(28, 28), 32, 0);
-    CGGradientRelease(grad);
-    CGColorSpaceRelease(space);
+    CGRect bg = CGRectMake(2, 2, 52, 52);
+    CGContextSetFillColorWithColor(ctx, [UIColor colorWithRed:0.35f green:0.75f blue:1.0f alpha:1.0f].CGColor);
+    CGContextFillEllipseInRect(ctx, bg);
 
     CGContextSetFillColorWithColor(ctx, [UIColor whiteColor].CGColor);
     CGContextBeginPath(ctx);
