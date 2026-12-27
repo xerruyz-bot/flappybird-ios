@@ -225,6 +225,7 @@ static void showPanel(void) {
     if (!g_panel || g_panelVisible) return;
     g_panelVisible = YES;
     g_panel.hidden = NO;
+    layoutPanel();
     if (g_fab) g_fab.hidden = YES;
 
     if (reduceMotion()) {
@@ -428,29 +429,70 @@ static void layoutChrome(void) {
 
 // ---------------------------------------------------------------- install
 
-static void guiEnsure(void) {
-    if (g_window) return;
-    g_window = [[UIWindow alloc] initWithFrame:[[UIScreen mainScreen] bounds]];
-    g_window.windowLevel = UIWindowLevelStatusBar + 1.0f;
-    g_window.backgroundColor = [UIColor clearColor];
-    g_proxy = [[FBProxy alloc] init];
-    buildFab();
-    buildPanel();
-    [g_window makeKeyAndVisible];
-    layoutChrome();
-}
-
 static BOOL g_autoShown = NO;
+static UIWindow *g_fallbackWindow = nil;
 
 static void ensureGui(void) {
-    if (g_window) {
-        if (g_window.hidden) {
-            g_window.hidden = NO;
-            [g_window makeKeyAndVisible];
-        }
-        return;
+    if (!g_proxy) g_proxy = [[FBProxy alloc] init];
+
+    UIWindow *key = [UIApplication sharedApplication].keyWindow;
+    UIWindow *target = key ?: g_fallbackWindow;
+
+    if (!target) {
+        target = [[UIWindow alloc] initWithFrame:[[UIScreen mainScreen] bounds]];
+        target.windowLevel = UIWindowLevelAlert + 100;
+        target.backgroundColor = [UIColor clearColor];
+        g_fallbackWindow = target;
     }
-    guiEnsure();
+
+    if (g_window != target) {
+        if (g_panel) [g_panel removeFromSuperview];
+        if (g_fab) [g_fab removeFromSuperview];
+        g_window = target;
+    }
+
+    if (!g_panel) buildPanel();
+    if (!g_fab) buildFab();
+
+    [g_window addSubview:g_panel];
+    [g_window addSubview:g_fab];
+    layoutPanel();
+    layoutChrome();
+
+    if (key && g_fallbackWindow && g_fallbackWindow != key) {
+        g_fallbackWindow.hidden = YES;
+    }
+    g_window.hidden = NO;
+    if (!key) [g_window makeKeyAndVisible];
+
+    if (!g_autoShown) {
+        g_autoShown = YES;
+        showPanel();
+        NSLog(@"fbios: gui shown (%@)", key ? @"key window" : @"fallback window");
+    }
+}
+
+static void scheduleGuiRetry(void) {
+    static NSInteger attempts = 0;
+    if ((g_panel && g_fab) || attempts >= 40) return;
+    attempts++;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)),
+                  dispatch_get_main_queue(), ^{
+        ensureGui();
+        scheduleGuiRetry();
+    });
+}
+
+static void installObservers(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidBecomeActiveNotification
+                                                          object:nil
+                                                           queue:dispatch_get_main_queue()
+                                                      usingBlock:^(NSNotification *note) {
+            ensureGui();
+        }];
+    });
 }
 
 static void hooked_didBecomeActive(id self, SEL _cmd) {
@@ -488,10 +530,8 @@ static void fbInstall(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         installHook();
         scheduleHookRetry();
+        installObservers();
         ensureGui();
-        if (!g_autoShown) {
-            g_autoShown = YES;
-            showPanel();
-        }
+        scheduleGuiRetry();
     });
 }
