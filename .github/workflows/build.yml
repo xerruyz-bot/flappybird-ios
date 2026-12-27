@@ -1,0 +1,48 @@
+name: build-dylib
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Theos
+        run: |
+          git clone --depth 1 https://github.com/theos/theos.git /opt/theos
+          echo "THEOS=/opt/theos" >> "$GITHUB_ENV"
+
+      - name: Show SDK
+        run: xcodebuild -sdk iphoneos -version || true
+
+      - name: Build dylib
+        run: |
+          make clean
+          make -j"$(sysctl -n hw.ncpu)"
+
+      - name: Collect
+        run: |
+          mkdir -p dist
+          find . -name "*.dylib" -type f -exec cp {} dist/ \;
+          ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flappybird-ios-dylib
+          path: dist/*.dylib
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view fbios-latest >/dev/null 2>&1; then
+            gh release upload fbios-latest dist/*.dylib --clobber
+          else
+            gh release create fbios-latest dist/*.dylib \
+              --title "FlappyBirdIOS dylib" \
+              --notes "Workflow run $GITHUB_RUN_ID"
+          fi
