@@ -25,7 +25,7 @@ static UIImage *FlaticonImage(NSString *name) {
     NSData *data = [[NSData alloc] initWithBase64EncodedString:b64 options:0];
     UIImage *img = data ? [UIImage imageWithData:data] : nil;
     if (img) {
-        img = [img imageWithRenderingMode:UIImageRenderingModeTemplate];
+        img = [img imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
         cache[name] = img;
     }
     return img;
