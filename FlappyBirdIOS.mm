@@ -1,10 +1,7 @@
 // FlappyBirdIOS.mm
 //
-// Floating "Astroboy" panel: glass surface, gradient accents, animated title,
-// screen-aware sizing, minimize / restore through a glowing floating icon.
-//
-// Build with Theos (see Makefile). Targets the legacy 32-bit Flappy Bird
-// on a jailbroken iOS device; it does not run on iOS 14+.
+// Floating "Astroboy" panel: translucent surface, gradient accents, animated
+// title, screen-aware sizing, minimize / restore through a glowing icon.
 //
 // Cheats:
 //   noPipes    - rewrites atlas.txt pipe values (documented offline mod)
@@ -14,6 +11,8 @@
 
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
+#import <QuartzCore/CoreAnimation.h>
+#import <dispatch/dispatch.h>
 #import <objc/runtime.h>
 
 // ---------------------------------------------------------------- preferences
@@ -48,7 +47,7 @@ static BOOL reduceMotion(void) {
 
 static UIWindow *g_window = nil;
 static UIView *g_panel = nil;
-static UIVisualEffectView *g_blur = nil;
+static UIView *g_blur = nil;
 static UIView *g_accentBar = nil;
 static UIButton *g_fab = nil;
 static CAGradientLayer *g_fabGradient = nil;
@@ -89,9 +88,13 @@ static BOOL patchAtlas(NSString *path) {
         if (parts.count >= 3 &&
             ([parts[0] isEqualToString:@"pipe_up"] ||
              [parts[0] isEqualToString:@"pipe_down"])) {
-            NSMutableArray *mutable = [parts mutableCopy];
-            if ([mutable[1] isEqualToString:@"52"]) mutable[1] = @"0";
-            if ([mutable[2] isEqualToString:@"270"]) mutable[2] = @"-300";
+            NSMutableArray *mutable = [NSMutableArray arrayWithArray:parts];
+            if ([mutable objectAtIndex:1] isEqualToString:@"52"]) {
+                [mutable replaceObjectAtIndex:1 withObject:@"0"];
+            }
+            if ([mutable objectAtIndex:2] isEqualToString:@"270"]) {
+                [mutable replaceObjectAtIndex:2 withObject:@"-300"];
+            }
             line = [mutable componentsJoinedByString:@" "];
         }
         [out addObject:line];
@@ -102,9 +105,9 @@ static BOOL patchAtlas(NSString *path) {
 }
 
 static void applyNoPipes(void) {
-    NSString *bundle = [NSBundle mainBundle].bundlePath;
+    NSString *bundle = [[NSBundle mainBundle] bundlePath];
     NSArray *candidates = @[
-        [NSBundle mainBundle].pathForResource:@"atlas" ofType:@"txt",
+        [[NSBundle mainBundle] pathForResource:@"atlas" ofType:@"txt"],
         [bundle stringByAppendingPathComponent:@"atlas.txt"],
         [bundle stringByAppendingPathComponent:@"atlases/atlas.txt"],
     ];
@@ -244,9 +247,10 @@ static void showPanel(void) {
     haptic();
     if (!g_titleTimer) {
         g_titleTimer = [NSTimer scheduledTimerWithTimeInterval:0.25f
-                                                      target:g_proxy
-                                                    selector:@selector(titleTick:)
-                                                    repeats:YES];
+                                                      repeats:YES
+                                                        block:^(NSTimer *timer) {
+            tickTitle(timer);
+        }];
     }
 }
 
@@ -312,15 +316,14 @@ static void buildPanel(void) {
     g_panel.layer.borderWidth = 1.0f;
     g_panel.hidden = YES;
 
-    g_blur = [[UIVisualEffectView alloc] initWithEffect:
-        [UIVisualEffect effectWithStyle:UIVisualEffectStyleSystemDarkMaterial]];
-    g_blur.frame = g_panel.bounds;
+    g_blur = [[UIView alloc] initWithFrame:g_panel.bounds];
+    g_blur.backgroundColor = [UIColor colorWithRed:0.04f green:0.05f blue:0.09f alpha:0.88f];
     g_blur.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [g_panel addSubview:g_blur];
 
     g_accentBar = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 2)];
     g_barGradient = [CAGradientLayer layer];
-    g_barGradient.colors = @[(__id)accentCyan().CGColor, (__id)accentViolet().CGColor];
+    g_barGradient.colors = @[accentCyan().CGColor, accentViolet().CGColor];
     g_barGradient.startPoint = CGPointMake(0, 0.5);
     g_barGradient.endPoint = CGPointMake(1, 0.5);
     g_barGradient.frame = g_accentBar.bounds;
@@ -392,7 +395,7 @@ static void buildFab(void) {
     g_fab.layer.shadowOpacity = 0.75f;
 
     g_fabGradient = [CAGradientLayer layer];
-    g_fabGradient.colors = @[(__id)accentCyan().CGColor, (__id)accentViolet().CGColor];
+    g_fabGradient.colors = @[accentCyan().CGColor, accentViolet().CGColor];
     g_fabGradient.startPoint = CGPointMake(0, 0);
     g_fabGradient.endPoint = CGPointMake(1, 1);
     g_fabGradient.frame = g_fab.bounds;
@@ -402,11 +405,11 @@ static void buildFab(void) {
     g_fab.titleLabel.font = [UIFont boldSystemFontOfSize:22.0f];
     g_fab.titleLabel.textColor = [UIColor whiteColor];
 
-    CABasicAnimation *pulse = [CABasicAnimation animationWithPropertyKey:@"transform.scale"];
+    CABasicAnimation *pulse = [CABasicAnimation animationWithKeyPath:@"transform.scale"];
     pulse.toValue = @1.06f;
     pulse.duration = 1.4f;
     pulse.autoreverses = YES;
-    pulse.repeatCount = INFINITE;
+    pulse.repeatCount = 1e9f;
     pulse.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
     [g_fab.layer addAnimation:pulse forKey:@"pulse"];
 

@@ -2,8 +2,10 @@ name: build-dylib
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
+
+concurrency:
+  group: flappybird-build
+  cancel-in-progress: true
 
 jobs:
   build:
