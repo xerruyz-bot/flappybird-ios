@@ -47,6 +47,11 @@ def main():
         run("git", "commit", "-m", "Update tweak")
     run("git", "push", "origin", args.ref)
 
+    known = set()
+    out = run("gh", "run", "list", "--workflow", args.workflow, "--branch", args.ref,
+              "--limit", "100", "--json", "databaseId", check=False).stdout
+    known = {r["databaseId"] for r in json.loads(out or "[]")}
+
     run("gh", "workflow", "run", args.workflow, "--ref", args.ref)
     print("workflow dispatched", file=sys.stderr)
 
@@ -55,12 +60,13 @@ def main():
     conclusion = None
     while time.time() < deadline:
         listed = run("gh", "run", "list", "--workflow", args.workflow,
-                    "--branch", args.ref, "--limit", "1", "--json",
+                    "--branch", args.ref, "--limit", "20", "--json",
                     "databaseId,url,conclusion")
         runs = json.loads(listed.stdout or "[]")
-        if runs:
-            run_url = runs[0]["url"]
-            conclusion = runs[0].get("conclusion")
+        fresh = [r for r in runs if r["databaseId"] not in known]
+        if fresh:
+            run_url = fresh[0]["url"]
+            conclusion = fresh[0].get("conclusion")
             if conclusion:
                 break
         time.sleep(10)
