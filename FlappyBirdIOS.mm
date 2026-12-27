@@ -85,17 +85,15 @@ static BOOL patchAtlas(NSString *path) {
     NSMutableArray *out = [NSMutableArray arrayWithCapacity:lines.count];
     for (NSString *line in lines) {
         NSArray *parts = [line componentsSeparatedByString:@" "];
-        if (parts.count >= 3 &&
-            ([parts[0] isEqualToString:@"pipe_up"] ||
-             [parts[0] isEqualToString:@"pipe_down"])) {
-            NSMutableArray *mutable = [NSMutableArray arrayWithArray:parts];
-            if ([mutable objectAtIndex:1] isEqualToString:@"52"]) {
-                [mutable replaceObjectAtIndex:1 withObject:@"0"];
+        if (parts.count == 3) {
+            NSString *a = parts[0];
+            NSString *b = parts[1];
+            NSString *c = parts[2];
+            if ([a isEqualToString:@"pipe_up"] || [a isEqualToString:@"pipe_down"]) {
+                if ([b isEqualToString:@"52"]) b = @"0";
+                if ([c isEqualToString:@"270"]) c = @"-300";
+                line = [@[a, b, c] componentsJoinedByString:@" "];
             }
-            if ([mutable objectAtIndex:2] isEqualToString:@"270"]) {
-                [mutable replaceObjectAtIndex:2 withObject:@"-300"];
-            }
-            line = [mutable componentsJoinedByString:@" "];
         }
         [out addObject:line];
     }
@@ -323,7 +321,7 @@ static void buildPanel(void) {
 
     g_accentBar = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 2)];
     g_barGradient = [CAGradientLayer layer];
-    g_barGradient.colors = @[accentCyan().CGColor, accentViolet().CGColor];
+    g_barGradient.colors = @[(id)accentCyan().CGColor, (id)accentViolet().CGColor];
     g_barGradient.startPoint = CGPointMake(0, 0.5);
     g_barGradient.endPoint = CGPointMake(1, 0.5);
     g_barGradient.frame = g_accentBar.bounds;
@@ -395,7 +393,7 @@ static void buildFab(void) {
     g_fab.layer.shadowOpacity = 0.75f;
 
     g_fabGradient = [CAGradientLayer layer];
-    g_fabGradient.colors = @[accentCyan().CGColor, accentViolet().CGColor];
+    g_fabGradient.colors = @[(id)accentCyan().CGColor, (id)accentViolet().CGColor];
     g_fabGradient.startPoint = CGPointMake(0, 0);
     g_fabGradient.endPoint = CGPointMake(1, 1);
     g_fabGradient.frame = g_fab.bounds;
