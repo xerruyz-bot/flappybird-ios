@@ -75,8 +75,8 @@ static UILabel *g_pill = nil;
 static UIView *g_pillDot = nil;
 
 static UIView *g_rows[5];
-static UILabel *g_names[4];
-static UILabel *g_subs[4];
+static UILabel *g_nameLabels[4];
+static UILabel *g_subLabels[4];
 static UIImage *g_icons[4][2]; // 0 = off, 1 = on
 static UIView *g_dots[4];
 static UISwitch *g_switches[4];
@@ -239,8 +239,8 @@ static void syncScoreLabel(SKScene *scene) {
     if (toggleOn(kInfiniteScore)) {
         if (!g_scoreLabelManaged) {
             CGFloat midY = CGRectGetMidY(scene.frame);
-            SKLabelNode *best = nil;
-            CGFloat bestY = CGFLOAT_MIN;
+            __block SKLabelNode *best = nil;
+            __block CGFloat bestY = CGFLOAT_MIN;
             // Collect the topmost numeric label (the score readout).
             void (^walk)(SKNode *) = ^(SKNode *node) {
                 if ([node isKindOfClass:[SKLabelNode class]]) {
@@ -407,7 +407,8 @@ static void resetAll(void) {
 // ---------------------------------------------------------------- icons
 
 static UIImage *makeGlyphImage(NSString *kind, UIColor *color, CGFloat size) {
-    UIGraphicsBeginImageContextWithOptions(size, NO, 0);
+    CGSize imageSize = CGSizeMake(size, size);
+    UIGraphicsBeginImageContextWithOptions(imageSize, NO, 0);
     CGContextRef ctx = UIGraphicsGetCurrentContext();
     CGFloat stroke = 1.8f;
     CGContextSetStrokeColorWithColor(ctx, color.CGColor);
@@ -427,8 +428,8 @@ static UIImage *makeGlyphImage(NSString *kind, UIColor *color, CGFloat size) {
         [shield moveToPoint:CGPointMake(12 * s, 3 * s)];
         [shield addLineToPoint:CGPointMake(19 * s, 6 * s)];
         [shield addLineToPoint:CGPointMake(19 * s, 12 * s)];
-        [shield addQuadCurveToPoint:CGPointMake(12 * s, 21 * s) controlPointPoint:CGPointMake(19 * s, 15 * s)];
-        [shield addQuadCurveToPoint:CGPointMake(5 * s, 12 * s) controlPointPoint:CGPointMake(5 * s, 15 * s)];
+        [shield addQuadCurveToPoint:CGPointMake(12 * s, 21 * s) controlPoint:CGPointMake(19 * s, 15 * s)];
+        [shield addQuadCurveToPoint:CGPointMake(5 * s, 12 * s) controlPoint:CGPointMake(5 * s, 15 * s)];
         [shield addLineToPoint:CGPointMake(5 * s, 6 * s)];
         [shield closePath];
         [shield stroke];
@@ -488,21 +489,21 @@ static UIImage *makeBirdImage(void) {
     CGContextSetFillColorWithColor(ctx, [UIColor whiteColor].CGColor);
     CGContextBeginPath(ctx);
     CGContextAddEllipseInRect(ctx, CGRectMake(13, 21, 30, 18));
-    CGContextFillPath();
+    CGContextFillPath(ctx);
 
     CGContextBeginPath(ctx);
     CGContextMoveToPoint(ctx, 20, 28);
     CGContextAddLineToPoint(ctx, 34, 22);
     CGContextAddLineToPoint(ctx, 34, 34);
-    CGContextClosePath();
-    CGContextFillPath();
+    CGContextClosePath(ctx);
+    CGContextFillPath(ctx);
 
     CGContextBeginPath(ctx);
     CGContextMoveToPoint(ctx, 40, 26);
     CGContextAddLineToPoint(ctx, 50, 29);
     CGContextAddLineToPoint(ctx, 40, 32);
-    CGContextClosePath();
-    CGContextFillPath();
+    CGContextClosePath(ctx);
+    CGContextFillPath(ctx);
 
     UIImage *img = UIGraphicsGetImageFromCurrentImageContext();
     UIGraphicsEndImageContext();
@@ -564,9 +565,9 @@ static void layoutPanel(void) {
     if (g_pill) g_pill.frame = CGRectMake(w - 14 - 78 - 34, 18, 78, 26);
 
     // Section + rows
-    CGFloat y = 88.0f;
+    CGFloat rowsY = 88.0f;
     for (NSInteger i = 0; i < 4; i++) {
-        g_rows[i].frame = CGRectMake(10, y + i * 58, w - 20, 58);
+        g_rows[i].frame = CGRectMake(10, rowsY + i * 58, w - 20, 58);
         UIView *row = g_rows[i];
         // icon image view is subviews[0], name/sub labels are 1/2, dot 3, switch 4
         UIImageView *icon = (UIImageView *)row.subviews[0];
@@ -828,16 +829,16 @@ static void buildPanel(void) {
         name.text = g_names[i];
         name.numberOfLines = 1;
         [row addSubview:name];
-        g_names[i] = name;
+        g_nameLabels[i] = name;
 
         UILabel *sub = [[UILabel alloc] initWithFrame:CGRectMake(46, 25, w - 20 - 46 - 60 - 24 - 8, 28)];
         sub.font = [UIFont systemFontOfSize:10.5f];
         sub.textColor = [UIColor colorWithRed:0.62 green:0.70 blue:0.82 alpha:1.0];
         sub.text = g_subs[i];
         sub.numberOfLines = 2;
-        sub.lineBreakMode = NSLineBreakModeTailTruncation;
+        sub.lineBreakMode = NSLineBreakTailTruncation;
         [row addSubview:sub];
-        g_subs[i] = sub;
+        g_subLabels[i] = sub;
 
         UIView *dot = [[UIView alloc] initWithFrame:CGRectMake(w - 20 - 60 - 24, 24, 8, 8)];
         dot.backgroundColor = [UIColor colorWithRed:0.42 green:0.48 blue:0.58 alpha:1.0];
@@ -864,7 +865,7 @@ static void buildPanel(void) {
     UIButton *reset = [[UIButton alloc] initWithFrame:CGRectMake(10, 6, 90, 28)];
     [reset setTitle:@"Reset all" forState:UIControlStateNormal];
     reset.titleLabel.font = [UIFont systemFontOfSize:11.5f weight:UIFontWeightSemibold];
-    reset.setTitleColor([UIColor colorWithRed:0.72 green:0.80 blue:0.90 alpha:1.0], forState:UIControlStateNormal);
+    [reset setTitleColor:[UIColor colorWithRed:0.72 green:0.80 blue:0.90 alpha:1.0] forState:UIControlStateNormal];
     [reset addTarget:g_proxy action:@selector(resetTapped:) forControlEvents:UIControlEventTouchUpInside];
     [footer addSubview:reset];
 
@@ -932,7 +933,6 @@ static void layoutChrome(void) {
 
 // ---------------------------------------------------------------- install
 
-static BOOL g_autoShown = NO;
 static UIWindow *g_fallbackWindow = nil;
 
 static UIWindow *fbKeyWindow(void) {
