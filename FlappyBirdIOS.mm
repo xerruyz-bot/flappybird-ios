@@ -234,6 +234,20 @@ static BOOL isNumericText(NSString *s) {
     return YES;
 }
 
+// Explicit stack traversal avoids recursive blocks that capture their own
+// uninitialized pointer (and avoid stack depth on large scenes).
+static void collectNodesBFS(SKNode *root, void (^handle)(SKNode *)) {
+    NSMutableArray<SKNode *> *stack = [NSMutableArray arrayWithObject:root];
+    while (stack.count > 0) {
+        SKNode *node = stack.lastObject;
+        [stack removeLastObject];
+        if (!node) continue;
+        handle(node);
+        for (NSInteger i = 0; i < node.children.count; i++)
+            [stack addObject:node.children[i]];
+    }
+}
+
 static void syncScoreLabel(SKScene *scene) {
     if (!scene) return;
     if (toggleOn(kInfiniteScore)) {
@@ -242,19 +256,15 @@ static void syncScoreLabel(SKScene *scene) {
             __block SKLabelNode *best = nil;
             __block CGFloat bestY = CGFLOAT_MIN;
             // Collect the topmost numeric label (the score readout).
-            void (^walk)(SKNode *) = ^(SKNode *node) {
-                if ([node isKindOfClass:[SKLabelNode class]]) {
-                    SKLabelNode *label = (SKLabelNode *)node;
-                    if (isNumericText(label.text) && label.position.y > midY &&
-                        label.position.y > bestY) {
-                        best = label;
-                        bestY = label.position.y;
-                    }
+            collectNodesBFS(scene, ^(SKNode *node) {
+                if (![node isKindOfClass:[SKLabelNode class]]) return;
+                SKLabelNode *label = (SKLabelNode *)node;
+                if (isNumericText(label.text) && label.position.y > midY &&
+                    label.position.y > bestY) {
+                    best = label;
+                    bestY = label.position.y;
                 }
-                for (NSInteger i = 0; i < node.children.count; i++)
-                    walk(node.children[i]);
-            };
-            walk(scene);
+            });
             if (best) {
                 g_scoreLabel = best;
                 g_scoreLabelOriginal = [best.text copy];
@@ -279,12 +289,9 @@ static void syncSkNodes(void) {
     // Collect current pipe nodes and add any that are not managed yet. Existing
     // nodes are not touched, so this cannot repeat a physics-body mutation.
     NSMutableArray *pipes = [NSMutableArray array];
-    void (^walk)(SKNode *) = ^(SKNode *node) {
+    collectNodesBFS(scene, ^(SKNode *node) {
         if (isPipeNode(node)) [pipes addObject:node];
-        for (NSInteger i = 0; i < node.children.count; i++)
-            walk(node.children[i]);
-    };
-    walk(scene);
+    });
     for (SKNode *node in pipes)
         addSkNode(node);
 
@@ -836,7 +843,7 @@ static void buildPanel(void) {
         sub.textColor = [UIColor colorWithRed:0.62 green:0.70 blue:0.82 alpha:1.0];
         sub.text = g_subs[i];
         sub.numberOfLines = 2;
-        sub.lineBreakMode = NSLineBreakTailTruncation;
+        sub.lineBreakMode = NSLineBreakByTruncatingTail;
         [row addSubview:sub];
         g_subLabels[i] = sub;
 
