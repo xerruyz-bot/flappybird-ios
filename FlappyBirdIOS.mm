@@ -135,17 +135,17 @@ static UISwitch *g_switches[9];
 
 static NSString *g_keys[9] = {kNoPipes, kGodMode, kInfiniteScore, kHighScore,
                              kFly, kSpeed, kGap, kAutoFlap, kFreeze};
-static NSString *g_names[9] = {"No Pipes", "God Mode", "Infinite Score", "High Score",
-                             "Fly", "Speed", "Big Gap", "Auto-flap", "Freeze"};
-static NSString *g_subs[9] = {"Pipes stay off-screen",
-                             "No collisions at all",
-                             "Real score pinned at 2B (label INF)",
-                             "Sets/restores UserDefaults bestScore",
-                             "Bird velocity held upward",
-                             "Pipes scroll faster",
-                             "Widen the pipe gap",
-                             "Flap on a 0.3s timer",
-                             "Pause the scene"};
+static NSString *g_names[9] = {@"No Pipes", @"God Mode", @"Infinite Score", @"High Score",
+                             @"Fly", @"Speed", @"Big Gap", @"Auto-flap", @"Freeze"};
+static NSString *g_subs[9] = {@"Pipes stay off-screen",
+                             @"No collisions at all",
+                             @"Real score pinned at 2B (label INF)",
+                             @"Sets/restores UserDefaults bestScore",
+                             @"Bird velocity held upward",
+                             @"Pipes scroll faster",
+                             @"Widen the pipe gap",
+                             @"Flap on a 0.3s timer",
+                             @"Pause the scene"};
 
 static NSTimer *g_titleTimer = nil;
 static NSTimer *g_syncTimer = nil;
