@@ -248,8 +248,8 @@ static void updateRowAppearance(NSInteger index) {
         ? [UIColor colorWithRed:0.04 green:0.16 blue:0.24 alpha:0.72]
         : [UIColor colorWithRed:1 green:1 blue:1 alpha:0.03];
     g_rows[index].layer.borderColor = on
-        ? [UIColor colorWithRed:0.31 green:0.94 blue:1.0 alpha:0.35]
-        : [UIColor colorWithRed:1 green:1 blue:1 alpha:0.05];
+        ? [UIColor colorWithRed:0.31 green:0.94 blue:1.0 alpha:0.35].CGColor
+        : [UIColor colorWithRed:1 green:1 blue:1 alpha:0.05].CGColor;
     for (UIView *v in g_rows[index].subviews) {
         if ([v isKindOfClass:[UIImageView class]]) {
             UIImageView *iv = (UIImageView *)v;
@@ -374,9 +374,9 @@ static void applySkNode(SkNodeState *st) {
     if (st->hadPhysics && node.physicsBody) {
         node.physicsBody.collisionBitMask = clearCollision ? 0 : mask;
         if (st->isBird && toggleOn(kGodMode))
-            node.physicsBody.contactBitMask = 0x9u;
+            node.physicsBody.contactTestBitMask = 0x9u;
         else if (clearCollision)
-            node.physicsBody.contactBitMask = 0;
+            node.physicsBody.contactTestBitMask = 0;
     }
 }
 
@@ -419,7 +419,7 @@ static void restoreAllSkNodes(void) {
         node.hidden = g_skNodes[i].wasHidden;
         if (g_skNodes[i].hadPhysics && node.physicsBody) {
             node.physicsBody.collisionBitMask = g_skNodes[i].collisionWas;
-            node.physicsBody.contactBitMask = g_skNodes[i].contactWas;
+            node.physicsBody.contactTestBitMask = g_skNodes[i].contactWas;
         }
     }
 }
@@ -644,7 +644,10 @@ static void setPipesActionSpeed(CGFloat speed) {
     SKNode *pipes = scene ? getPipesNode(scene) : nil;
     if (!pipes) return;
     for (SKNode *container in pipes.children) {
-        if (!container.action) continue;
+        NSArray<SKAction *> *actions = container.actions;
+        if (actions.count == 0) continue;
+        SKAction *action = actions.firstObject;
+        if (!action) continue;
         BOOL hasPipe = NO;
         for (SKNode *child in container.children) {
             if (child.physicsBody && (child.physicsBody.categoryBitMask & 4) != 0) {
@@ -653,7 +656,7 @@ static void setPipesActionSpeed(CGFloat speed) {
             }
         }
         if (!hasPipe) continue;
-        container.action.speed = speed;
+        action.speed = speed;
     }
 }
 
@@ -755,7 +758,7 @@ static void logSceneDiag(SKScene *scene, NSString *tag) {
     }
     SKSpriteNode *bird = getBirdNode(scene);
     SKNode *pipes = getPipesNode(scene);
-    NSUInteger triggers = 0;
+    __block NSUInteger triggers = 0;
     collectNodesBFS(scene, ^(SKNode *node) {
         if (node.physicsBody && (node.physicsBody.categoryBitMask & 8)) triggers++;
     });
@@ -1568,7 +1571,7 @@ static void buildPanel(void) {
     g_titleRow = [[UIView alloc] initWithFrame:CGRectMake(0, 12, w, 46)];
     g_titleLabel = [[UILabel alloc] initWithFrame:CGRectMake(54, 8, w - 54 - 118, 30)];
     g_titleLabel.text = @"XERX";
-    g_titleLabel.font = [UIFont monospacedBoldSystemFontOfSize:19.0f];
+    g_titleLabel.font = [UIFont fontWithName:@"Menlo" size:19.0f];
     g_titleLabel.textColor = [UIColor colorWithRed:0.92 green:0.98 blue:1.0 alpha:1.0];
     g_titleLabel.textAlignment = NSTextAlignmentLeft;
     g_titleLabel.numberOfLines = 1;
@@ -1756,7 +1759,7 @@ static void buildFab(void) {
     [g_fab addSubview:icon];
 
     UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(40, 0, 88, 40)];
-    label.font = [UIFont monospacedBoldSystemFontOfSize:13.0f];
+    label.font = [UIFont fontWithName:@"Menlo" size:13.0f];
     label.text = @"XERX";
     label.textColor = [UIColor colorWithRed:0.90 green:0.97 blue:1.0 alpha:1.0];
     label.textAlignment = NSTextAlignmentLeft;
@@ -1877,7 +1880,10 @@ static void installObservers(void) {
                                                       usingBlock:^(NSNotification *note) {
             ensureGui();
         }];
-        [[UIDevice currentDevice] beginGeneratingOrientationNotifications];
+        SEL beginOrientationSel = NSSelectorFromString(@"beginGeneratingOrientationNotifications");
+        UIDevice *device = [UIDevice currentDevice];
+        if ([device respondsToSelector:beginOrientationSel])
+            [device performSelector:beginOrientationSel];
         [[NSNotificationCenter defaultCenter] addObserverForName:UIDeviceOrientationDidChangeNotification
                                                           object:nil
                                                            queue:[NSOperationQueue mainQueue]
