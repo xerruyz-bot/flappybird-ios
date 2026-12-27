@@ -16,7 +16,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", default="xerruyz-bot/flappybird-ios")
     ap.add_argument("--ref", default="main")
-    ap.add_argument("--workflow", default="build-dylib.yml")
+    ap.add_argument("--workflow", default="build.yml")
     ap.add_argument("--wait", type=int, default=600)
     args = ap.parse_args()
 
