@@ -83,7 +83,8 @@ static BOOL patchAtlas(NSString *path) {
     NSArray *lines = [text componentsSeparatedByCharactersInSet:
                       [NSCharacterSet newlineCharacterSet]];
     NSMutableArray *out = [NSMutableArray arrayWithCapacity:lines.count];
-    for (NSString *line in lines) {
+    for (NSString *line0 in lines) {
+        NSString *line = line0;
         NSArray *parts = [line componentsSeparatedByString:@" "];
         if (parts.count == 3) {
             NSString *a = parts[0];
