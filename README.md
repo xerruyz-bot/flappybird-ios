@@ -56,6 +56,7 @@ device Substrate/ElleKit loads it, no code signing needed.
 
 ## Research notes
 
+- Real `.mm` tweak sources exist and are good templates: `asasec/ios-jailed-runtime-offset-patching-and-hooking` (Tweak.mm + Makefile that includes `$(THEOS)/makefiles/common.mk` before `tweak.mk`, TARGET/ARCHS/FINALPACKAGE set) and `MJx0/KittyMemory/example-ios` (Tweak.mm, C++17, rootless scheme). This project's Makefile follows that include order.
 - Offline pipe/score mods for the iOS build are documented as editing
   `atlas.txt` (pipe entry values) and `score.dat` (hex), not as binary patches.
 - A matching reconstruction of Flappy Bird 1.2 for iOS exists
