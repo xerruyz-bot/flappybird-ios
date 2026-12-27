@@ -24,7 +24,6 @@ jobs:
 
       - name: Build dylib
         run: |
-          make clean
           make -j"$(sysctl -n hw.ncpu)"
 
       - name: Collect
