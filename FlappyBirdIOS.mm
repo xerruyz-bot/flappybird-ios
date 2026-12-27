@@ -11,8 +11,8 @@
 //   ResultBoard best       NSUserDefaults key "bestScore" (setInteger:forKey:)
 //
 // The 0.5s sync only discovers new nodes and re-pins the score/gap. The
-// 0.1s advanced tick writes physics velocity and local pipe positions; every
-// value is restored when its toggle is switched off.
+// 0.1s advanced tick writes physics velocity, Big Gap local positions, and
+// pipe action speeds; every value is restored when its toggle is switched off.
 //
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
@@ -21,6 +21,7 @@
 #import <stdint.h>
 #import <dispatch/dispatch.h>
 #import <objc/runtime.h>
+#import <objc/message.h>
 #import "FlaticonImages.h"
 
 // ---------------------------------------------------------------- preferences
