@@ -960,7 +960,6 @@ static void buildPanel(void) {
     g_titleLabel.layer.shadowOffset = CGSizeZero;
     g_titleLabel.layer.shadowRadius = 12.0f;
     g_titleLabel.layer.shadowOpacity = 0.65f;
-    g_titleLabel.layer.zIndex = 10;
     [g_titleRow addSubview:g_titleLabel];
 
     g_titleGlitchA = [[UILabel alloc] initWithFrame:g_titleLabel.frame];
@@ -968,7 +967,6 @@ static void buildPanel(void) {
     g_titleGlitchA.font = [UIFont boldSystemFontOfSize:20.0f];
     g_titleGlitchA.textColor = [UIColor colorWithRed:1.0f green:0.25f blue:0.42f alpha:1.0f];
     g_titleGlitchA.alpha = 0.0f;
-    g_titleGlitchA.layer.zIndex = 11;
     g_titleGlitchA.userInteractionEnabled = NO;
     [g_titleRow addSubview:g_titleGlitchA];
 
@@ -977,7 +975,6 @@ static void buildPanel(void) {
     g_titleGlitchB.font = [UIFont boldSystemFontOfSize:20.0f];
     g_titleGlitchB.textColor = [UIColor colorWithRed:0.35f green:0.90f blue:1.0f alpha:1.0f];
     g_titleGlitchB.alpha = 0.0f;
-    g_titleGlitchB.layer.zIndex = 11;
     g_titleGlitchB.userInteractionEnabled = NO;
     [g_titleRow addSubview:g_titleGlitchB];
 
