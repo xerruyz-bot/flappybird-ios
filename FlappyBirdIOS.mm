@@ -294,6 +294,7 @@ static void hidePanel(void) {
 }
 
 - (void)switchChanged:(UISwitch *)sender {
+    toggleSet(g_keys[sender.tag], sender.isOn);
     applyToggle(sender.tag);
 }
 
