@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flappy Mods — design mockup</title>
+<style>
+  :root {
+    --bg: #070a10;
+    --surface: rgba(15, 20, 30, 0.94);
+    --surface-2: rgba(255, 255, 255, 0.045);
+    --line: rgba(255, 255, 255, 0.10);
+    --text: #f2f6fb;
+    --muted: #93a1b4;
+    --cyan: #63d7ff;
+    --violet: #a78bfa;
+    --green: #4ade80;
+    --amber: #fbbf24;
+    --red: #fb7185;
+    --radius: 26px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    display: grid;
+    place-items: center;
+    background:
+      radial-gradient(120% 90% at 15% 0%, rgba(99, 215, 255, 0.16), transparent 55%),
+      radial-gradient(100% 80% at 95% 15%, rgba(167, 139, 250, 0.18), transparent 55%),
+      linear-gradient(180deg, #0b1018, #05070b 70%);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+  }
+  .phone {
+    position: relative;
+    width: 390px;
+    height: 844px;
+    border-radius: 46px;
+    overflow: hidden;
+    background: linear-gradient(180deg, #101826, #080b11 60%);
+    box-shadow: 0 40px 120px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255,255,255,0.08);
+  }
+  .game {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(120% 80% at 50% 110%, rgba(90, 180, 255, 0.22), transparent 60%),
+      linear-gradient(180deg, #0b1b2b, #071019 65%);
+  }
+  .game:after {
+    content: "";
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    height: 120px;
+    background: linear-gradient(180deg, transparent, rgba(5, 10, 16, 0.9));
+  }
+  .score {
+    position: absolute;
+    top: 78px; left: 0; right: 0;
+    text-align: center;
+    font-size: 58px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: rgba(255,255,255,0.92);
+    text-shadow: 0 2px 24px rgba(0,0,0,0.6);
+    font-variant-numeric: tabular-nums;
+  }
+  .bird {
+    position: absolute;
+    left: 158px; top: 330px;
+    width: 62px; height: 62px;
+    filter: drop-shadow(0 8px 24px rgba(0,0,0,0.45));
+  }
+  .island {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    height: 190px;
+    background: linear-gradient(180deg, #1b2a22, #0d1512);
+    border-top: 3px solid #2b4034;
+  }
+  .island:before {
+    content: "";
+    position: absolute;
+    top: -8px; left: 0; right: 0;
+    height: 16px;
+    background: repeating-linear-gradient(90deg, #2b4034 0 28px, transparent 28px 56px);
+    opacity: 0.6;
+  }
+  .notch {
+    position: absolute;
+    top: 12px; left: 50%;
+    transform: translateX(-50%);
+    width: 118px; height: 30px;
+    background: #000;
+    border-radius: 20px;
+    z-index: 40;
+  }
+  .home-bar {
+    position: absolute;
+    bottom: 14px; left: 50%;
+    transform: translateX(-50%);
+    width: 126px; height: 5px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.65);
+    z-index: 40;
+  }
+
+  /* Floating action button */
+  .fab {
+    position: absolute;
+    right: 18px; bottom: 40px;
+    width: 58px; height: 58px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.22);
+    background: conic-gradient(from 210deg, #63d7ff, #a78bfa 55%, #63d7ff);
+    box-shadow: 0 12px 30px rgba(0,0,0,0.55), 0 0 26px rgba(99,215,255,0.35);
+    display: grid;
+    place-items: center;
+    z-index: 30;
+  }
+  .fab:before {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    background: #101722;
+    border: 1px solid rgba(255,255,255,0.10);
+  }
+  .fab svg { position: relative; z-index: 1; width: 30px; height: 30px; }
+  .badge {
+    position: absolute;
+    right: -2px; top: -4px;
+    min-width: 20px; height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #7ef0a5, #22c55e);
+    color: #04110a;
+    font-size: 11px;
+    font-weight: 800;
+    display: grid;
+    place-items: center;
+    border: 2px solid #0b1018;
+    z-index: 2;
+  }
+
+  /* Panel */
+  .panel {
+    position: absolute;
+    left: 12px; right: 12px; bottom: 30px;
+    z-index: 35;
+    border-radius: var(--radius);
+    background:
+      linear-gradient(180deg, rgba(255,255,255,0.055), transparent 38%),
+      var(--surface);
+    border: 1px solid var(--line);
+    box-shadow: 0 30px 90px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.08);
+    padding: 14px 14px 12px;
+    backdrop-filter: blur(26px) saturate(140%);
+  }
+  .panel:before {
+    content: "";
+    position: absolute;
+    left: 16px; right: 16px; top: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--cyan), var(--violet));
+    border-radius: 0 0 2px 2px;
+    opacity: 0.95;
+  }
+  .header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 2px 4px 10px;
+  }
+  .mark {
+    width: 36px; height: 36px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(145deg, rgba(99,215,255,0.22), rgba(167,139,250,0.18));
+    border: 1px solid rgba(255,255,255,0.14);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.16);
+  }
+  .mark svg { width: 21px; height: 21px; }
+  .titles { min-width: 0; flex: 1; }
+  .title {
+    font-size: 17px;
+    line-height: 1.1;
+    font-weight: 720;
+    letter-spacing: -0.2px;
+  }
+  .subtitle {
+    margin-top: 2px;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.1px;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #b9f6d3;
+    background: rgba(34, 197, 94, 0.14);
+    border: 1px solid rgba(34, 197, 94, 0.32);
+    white-space: nowrap;
+  }
+  .pill .dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 8px rgba(74, 222, 128, 0.9);
+  }
+  .icon-btn {
+    width: 30px; height: 30px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    background: rgba(255,255,255,0.055);
+    border: 1px solid rgba(255,255,255,0.09);
+    color: var(--muted);
+  }
+  .icon-btn svg { width: 15px; height: 15px; }
+
+  .section {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 6px 6px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.15px;
+    text-transform: uppercase;
+    color: #7f8da2;
+  }
+  .section:after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, rgba(255,255,255,0.12), transparent);
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-height: 56px;
+    padding: 7px 8px 7px 7px;
+    border-radius: 16px;
+    border: 1px solid transparent;
+    transition: background 160ms ease, border-color 160ms ease;
+  }
+  .row.active {
+    background: linear-gradient(90deg, rgba(99,215,255,0.10), rgba(167,139,250,0.05));
+    border-color: rgba(99,215,255,0.14);
+  }
+  .row-icon {
+    width: 36px; height: 36px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    background: rgba(255,255,255,0.055);
+    border: 1px solid rgba(255,255,255,0.08);
+    color: #b9c6d6;
+    flex: 0 0 auto;
+  }
+  .row-icon svg { width: 19px; height: 19px; }
+  .row.active .row-icon {
+    color: #071019;
+    background: linear-gradient(145deg, #9be8ff, #b8a2ff);
+    border-color: transparent;
+  }
+  .row-body { flex: 1; min-width: 0; }
+  .row-name {
+    font-size: 13.8px;
+    font-weight: 650;
+    letter-spacing: -0.1px;
+  }
+  .row-sub {
+    margin-top: 1px;
+    font-size: 10.8px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .row.active .row-sub { color: #9fb0c4; }
+  .state {
+    width: 20px;
+    display: grid;
+    place-items: center;
+    color: #7f8da2;
+    flex: 0 0 auto;
+  }
+  .state svg { width: 15px; height: 15px; }
+  .row.active .state { color: var(--green); }
+  .switch {
+    width: 42px; height: 26px;
+    border-radius: 999px;
+    padding: 3px;
+    background: rgba(255,255,255,0.14);
+    border: 1px solid rgba(255,255,255,0.10);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0;
+    flex: 0 0 auto;
+  }
+  .switch .knob {
+    grid-column: 1;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: #e8eef7;
+    justify-self: start;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+    transition: transform 180ms cubic-bezier(.2,.8,.2,1);
+  }
+  .switch.on {
+    background: linear-gradient(90deg, #4cc9f0, #9b7cff);
+    border-color: transparent;
+  }
+  .switch.on .knob {
+    grid-column: 2;
+    transform: translateX(-100%);
+    background: #fff;
+  }
+  .footer {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 6px 2px;
+  }
+  .reset {
+    background: none;
+    border: 0;
+    color: #9fb0c4;
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 620;
+    padding: 6px 2px;
+  }
+  .reset:active { color: #fff; }
+  .status {
+    flex: 1;
+    text-align: right;
+    font-size: 10px;
+    color: #74829a;
+    line-height: 1.25;
+  }
+  .status strong { color: #a9b8cc; font-weight: 650; }
+  .dim { color: #66738a; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="game">
+    <div class="score">1284</div>
+    <svg class="bird" viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r="30" fill="#63d7ff" opacity="0.18"/>
+      <circle cx="32" cy="32" r="24" fill="#f8fbff"/>
+      <path d="M20 33 L35 24 L35 42 Z" fill="#223044"/>
+      <path d="M41 29 L54 32 L41 36 Z" fill="#ffd166"/>
+      <circle cx="39" cy="29" r="3.2" fill="#101820"/>
+      <path d="M24 43 Q32 50 42 42" stroke="#223044" stroke-width="3" fill="none" stroke-linecap="round"/>
+    </svg>
+    <div class="island"></div>
+    <div class="notch"></div>
+    <div class="home-bar"></div>
+
+    <button class="fab" aria-label="Open mods menu">
+      <span class="badge">2</span>
+      <svg viewBox="0 0 24 24" fill="none">
+        <path d="M12 3.5c2.2 0 3.2 1.2 3.2 3.1 0 2.1-1.1 3.5-2.6 4.7-1.5 1.2-2.4 2.4-2.4 4.1 0 1.6 1.2 2.7 2.9 2.7 1.5 0 2.5-.8 3.3-1.6l-1.9-2.5c.3-.4.5-.9.5-1.4 0-1.1-.9-2-2-2h-3.2c-1.1 0-2 .9-2 2 0 .5.2 1 .5 1.4L7 12c.8.8 1.8 1.6 3.3 1.6 1.7 0 2.9-1.1 2.9-2.7 0-1.7-1-2.9-2.4-4.1C8.9 10.1 7.8 8.6 7.8 6.6 7.8 4.7 9.8 3.5 12 3.5Z" fill="#0b1220"/>
+      </svg>
+    </button>
+
+    <div class="panel">
+      <div class="header">
+        <div class="mark">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M12 3.2c2 0 2.9 1.1 2.9 2.9 0 1.9-1 3.2-2.4 4.3-1.4 1.1-2.2 2.2-2.2 3.8 0 1.5 1.1 2.5 2.7 2.5 1.4 0 2.3-.7 3.1-1.5l-1.7-2.2c.3-.4.4-.8.4-1.3 0-1-.8-1.8-1.8-1.8H9.6c-.9 0-1.7.8-1.7 1.7 0 .4.1.8.3 1.1L6.5 12c1.1-1 2.4-1.8 4-1.8 1.6 0 2.7.9 2.7 2.6 0 1.6-1 2.8-2.7 4.4 1 1.1 2.4 1.8 4 1.8 2.1 0 3.7-1.4 3.7-3.2 0-2.1-1.5-3.6-3.7-5.1-1.1-1.1-1.7-2.2-1.7-3.4 0-1.8 1.2-2.9 3.2-2.9Z" fill="#0b1220"/>
+          </svg>
+        </div>
+        <div class="titles">
+          <div class="title">Flappy Mods</div>
+          <div class="subtitle">4 cheats · live · restored on off</div>
+        </div>
+        <div class="pill"><span class="dot"></span>2 active</div>
+        <div class="icon-btn" aria-label="Minimize">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
+        </div>
+      </div>
+
+      <div class="section">Gameplay</div>
+
+      <div class="row active">
+        <div class="row-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16v4H4zM4 14h16v4H4z"/><path d="M8 6v10M16 6v10"/></svg>
+        </div>
+        <div class="row-body">
+          <div class="row-name">No Pipes</div>
+          <div class="row-sub">Pipe pairs stay off-screen</div>
+        </div>
+        <div class="state">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12.5l5 5L20 6.5"/></svg>
+        </div>
+        <div class="switch on"><span class="knob"></span></div>
+      </div>
+
+      <div class="row active">
+        <div class="row-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 19 6v5.5c0 4.4-2.9 7.6-7 9-4.1-1.4-7-4.6-7-9V6l7-2.5Z"/><path d="M9 12.2l2.1 2.1 4-4.2"/></svg>
+        </div>
+        <div class="row-body">
+          <div class="row-name">God Mode</div>
+          <div class="row-sub">No collisions, no game over</div>
+        </div>
+        <div class="state">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12.5l5 5L20 6.5"/></svg>
+        </div>
+        <div class="switch on"><span class="knob"></span></div>
+      </div>
+
+      <div class="row">
+        <div class="row-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 12h16M4 7h9M4 17h9M17 8l4 4-4 4"/></svg>
+        </div>
+        <div class="row-body">
+          <div class="row-name">Infinite Score</div>
+          <div class="row-sub">Score climbs while you fly</div>
+        </div>
+        <div class="state">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 8.5v7M9.5 10.2c0-1 1.1-1.7 2.5-1.7s2.5.7 2.5 1.8-1.1 1.9-2.5 2.2-2.5.9-2.5 2.1 1.1 1.9 2.5 1.9 2.5-.7 2.5-1.8"/></svg>
+        </div>
+        <div class="switch"><span class="knob"></span></div>
+      </div>
+
+      <div class="row">
+        <div class="row-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21V8.5A3.5 3.5 0 0 1 11.5 5H16a1 1 0 0 1 1 1V12a3 3 0 1 1-3 3"/><path d="M8 21h8"/></svg>
+        </div>
+        <div class="row-body">
+          <div class="row-name">High Score</div>
+          <div class="row-sub">Sets and restores score.dat</div>
+        </div>
+        <div class="state">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.8"/></svg>
+        </div>
+        <div class="switch"><span class="knob"></span></div>
+      </div>
+
+      <div class="footer">
+        <button class="reset">Reset all</button>
+        <div class="status"><strong>Immediate</strong> · <span class="dim">off restores defaults</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

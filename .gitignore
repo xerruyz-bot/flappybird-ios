@@ -1,0 +1,10 @@
+# Theos build products
+obj/
+.theos/
+*.dylib
+*.deb
+build/
+
+# Editor/OS noise
+.DS_Store
+*.xcodeproj

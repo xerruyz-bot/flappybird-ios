@@ -5,7 +5,7 @@ FINALPACKAGE = 1
 THEOS_PROJECT_NAME = flappybird-ios
 TWEAK_NAME = flappybird_ios
 
-flappybird_ios_FILES = FlappyBirdIOS.mm
+flappybird_ios_FILES = FlappyBirdIOS.mm Cheats.c
 flappybird_ios_CFLAGS = -fobjc-arc
 
 include $(THEOS)/makefiles/common.mk
