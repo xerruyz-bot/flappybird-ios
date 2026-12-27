@@ -449,16 +449,16 @@ static void startSyncTimer(void) {
 
 static int64_t readSceneScore(SKScene *scene) {
     if (!scene) return 0;
-    return *(int64_t *)((char *)scene + SCENE_SCORE_OFFSET);
+    return *(int64_t *)((char *)__bridge(void *)(scene) + SCENE_SCORE_OFFSET);
 }
 
 static void writeSceneScore(SKScene *scene, int64_t value) {
-    if (scene) *(int64_t *)((char *)scene + SCENE_SCORE_OFFSET) = value;
+    if (scene) *(int64_t *)((char *)__bridge(void *)(scene) + SCENE_SCORE_OFFSET) = value;
 }
 
 static SKSpriteNode *getBirdNode(SKScene *scene) {
     if (!scene) return nil;
-    SKSpriteNode *bird = *(SKSpriteNode **)((char *)scene + SCENE_BIRD_OFFSET);
+    SKSpriteNode *bird = (__bridge SKSpriteNode *)*(void **)((char *)__bridge(void *)(scene) + SCENE_BIRD_OFFSET);
     if (bird && [bird isKindOfClass:[SKSpriteNode class]] && bird.physicsBody)
         return bird;
     // Fallback for a scene where the cached offset did not resolve: the bird
@@ -478,7 +478,7 @@ static SKSpriteNode *getBirdNode(SKScene *scene) {
 
 static SKNode *getPipesNode(SKScene *scene) {
     if (!scene) return nil;
-    SKNode *pipes = *(SKNode **)((char *)scene + SCENE_PIPES_OFFSET);
+    SKNode *pipes = (__bridge SKNode *)*(void **)((char *)__bridge(void *)(scene) + SCENE_PIPES_OFFSET);
     return [pipes isKindOfClass:[SKNode class]] ? pipes : nil;
 }
 
@@ -567,7 +567,7 @@ static void advancedTick(NSTimer *timer) {
             g_pausedWasPaused = scene.isPaused;
             g_pausedByCheat = YES;
         }
-        scene.isPaused = YES;
+        scene.paused = YES;
         if (toggleOn(kInfiniteScore) && g_haveSavedScore) {
             writeSceneScore(scene, SCORE_PIN);
             if (g_scoreLabelManaged) g_scoreLabel.text = @"INF";
@@ -575,7 +575,7 @@ static void advancedTick(NSTimer *timer) {
         return;
     }
     if (g_pausedByCheat) {
-        scene.isPaused = g_pausedWasPaused;
+        scene.paused = g_pausedWasPaused;
         g_pausedByCheat = NO;
     }
 
@@ -622,7 +622,7 @@ static void stopAdvTimer(void) {
     }
     if (g_pausedByCheat) {
         SKScene *scene = currentScene();
-        if (scene) scene.isPaused = g_pausedWasPaused;
+        if (scene) scene.paused = g_pausedWasPaused;
         g_pausedByCheat = NO;
     }
     restoreGapPairs();
@@ -767,7 +767,7 @@ static void resetAll(void) {
     restoreGapPairs();
     if (g_pausedByCheat) {
         SKScene *scene = currentScene();
-        if (scene) scene.isPaused = g_pausedWasPaused;
+        if (scene) scene.paused = g_pausedWasPaused;
         g_pausedByCheat = NO;
     }
     stopAdvTimer();
