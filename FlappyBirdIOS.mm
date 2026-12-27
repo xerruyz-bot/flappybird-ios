@@ -157,10 +157,16 @@ static void applyToggle(NSInteger index) {
 
 // ---------------------------------------------------------------- gui
 
+static CGRect layoutBounds(void) {
+    if (g_window) return g_window.bounds;
+    return [[UIScreen mainScreen] bounds];
+}
+
 static CGFloat panelWidth(void) {
-    CGFloat w = [UIScreen mainScreen].bounds.size.width - 32.0f;
+    CGRect b = layoutBounds();
+    CGFloat w = b.size.width - 32.0f;
     if (w > 420.0f) w = 420.0f;
-    if (w < 260.0f) w = [UIScreen mainScreen].bounds.size.width - 16.0f;
+    if (w < 260.0f) w = b.size.width - 16.0f;
     return w;
 }
 
@@ -183,10 +189,12 @@ static void tickTitle(NSTimer *timer) {
 
 static void layoutPanel(void) {
     if (!g_panel) return;
+    CGRect b = layoutBounds();
     CGFloat w = panelWidth();
     CGFloat h = panelHeight();
-    CGFloat y = 100.0f;
-    if ([UIScreen mainScreen].bounds.size.height < 480.0f) y = 70.0f;
+    CGFloat y = 60.0f;
+    if (y + h > b.size.height - 20.0f) y = (b.size.height - 20.0f) - h;
+    if (y < 20.0f) y = 20.0f;
 
     g_panel.frame = CGRectMake(16.0f, y, w, h);
     g_blur.frame = g_panel.bounds;
@@ -420,9 +428,8 @@ static void buildFab(void) {
 
 static void layoutChrome(void) {
     if (!g_window) return;
-    CGFloat w = [UIScreen mainScreen].bounds.size.width;
-    CGFloat h = [UIScreen mainScreen].bounds.size.height;
-    if (g_fab) g_fab.frame = CGRectMake(w - 56 - 16.0f, h - 56 - 34.0f, 56, 56);
+    CGRect b = g_window ? g_window.bounds : [[UIScreen mainScreen] bounds];
+    if (g_fab) g_fab.frame = CGRectMake(b.size.width - 56 - 16.0f, b.size.height - 56 - 34.0f, 56, 56);
     if (g_fabGradient) g_fabGradient.frame = g_fab.bounds;
     if (g_panel && !g_panel.hidden) layoutPanel();
 }
