@@ -153,7 +153,7 @@ LiveContainer/LiveExec32 is experimental.
 | `Cheats.c/.h`, `tests/test_cheats.c` | Legacy 32-bit ARMv7 core and host tests. Host test command below. |
 | `Makefile` | arm64 Theos build: `ARCHS = arm64`, `TARGET = iphone:clang:latest:14.0`, `FINALPACKAGE = 1`, files `FlappyBirdIOS.mm Cheats.c`, ARC. |
 | `.github/workflows/build.yml` | `build-dylib`, `workflow_dispatch` only, `macos-15`, Theos install/update, ldid, `make`, collect `dist/*.dylib`, upload artifact, publish/update `fbios-latest`. |
-| `scripts/push_and_build.py` | Convenience push/build helper (use the equivalent `gh` commands below if preferred). |
+| `scripts/push_and_build.py` | Push/build helper: cleans old runs, commits/pushes (or `--no-commit`), dispatches `build.yml`, waits, and prints the `fbios-latest` dylib URL. Run from the repo clone; `--repo` is passed to `gh` commands; supports `--commit-message`, `--no-commit`, `--ref`, `--workflow`, `--wait`. |
 | `org.brandonplank.flappybird.ipa` | The target IPA (sha256 above). Do not redistribute. |
 
 ### 2.3 Build, CI, and release
@@ -206,6 +206,36 @@ LiveContainer/LiveExec32 is experimental.
   GUI helpers to satisfy -Werror”. The build compiled `FlappyBirdIOS.mm`,
   linked/stripped/signed, collected, and published. This report/skill is a
   docs-only commit; the dylib source is unchanged.
+
+### 2.3.1 Push and trigger the build (workflow_dispatch-only)
+
+A push alone does not start the workflow. From the repo clone, use the helper
+or the manual `gh` method.
+
+Helper (default commits any changes as “Update tweak”; use `--no-commit`
+after committing manually if the tree is clean):
+```sh
+python3 scripts/push_and_build.py --commit-message "Update tweak"
+# options: --no-commit, --ref main, --workflow build.yml, --wait 600,
+#          --repo xerruyz-bot/flappybird-ios
+```
+It cancels/deletes old runs, commits/pushes (unless `--no-commit`), dispatches
+`build.yml`, polls for the new run, and prints the dylib URL from
+`fbios-latest`. It is tracked in the repo and passes `--repo` to `gh` commands.
+The manual equivalent:
+```sh
+git push origin main
+gh workflow run build.yml --ref main
+gh run list --workflow build.yml --limit 1 \
+  --json databaseId,url,conclusion
+gh run watch <id> --exit-status
+# failure: gh run view <id> --log-failed
+# download: gh release download fbios-latest -R xerruyz-bot/flappybird-ios \
+#   --pattern '*.dylib' --dir /tmp/fbio_latest
+```
+The script deletes old runs by design; use the manual path if you want to keep
+run history. Docs-only commits do not need a dylib rebuild; source changes must
+rebuild/republish/verify the release.
 
 ### 2.4 Build pitfalls another AI will hit
 
@@ -588,8 +618,11 @@ declared in the SDK, use KVC/`NSSelectorFromString`/`objc_msgSend` (with
   failed/then-green sequence above; release `fbios-latest`.
 - This report + `skills/flappybird-tweak/SKILL.md` + its reference report +
   README links are docs-only on top of `9f553ad`; they do not change the
-  dylib. The last verified build/release remains valid for source `9f553ad`.
-  If source changes, rebuild and update the run/asset facts.
+  dylib. The current update also updates `scripts/push_and_build.py`
+  (`--repo`, `--no-commit`, `--commit-message`) and documents the
+  workflow_dispatch push method. The last verified build/release remains valid
+  for source `9f553ad`; if source changes, rebuild and update the run/asset
+  facts.
 
 ## 9. References
 

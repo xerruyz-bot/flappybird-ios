@@ -39,12 +39,15 @@ private/authorized.
    (no dylib change). If source changed, note the new commit/build/run.
 3. For any cheat change, run the dump-first workflow below. Do not implement
    from memory, another game version, or a remembered hex.
-4. Build: local macOS/Theos `make clean && make`, or (the workflow is
-   `workflow_dispatch`-only, so a push does not build)
-   `gh workflow run build.yml --ref main`, then
-   `gh run watch <id> --exit-status`. Read failures with
-   `gh run view <id> --log-failed`. Docs-only changes do not need a dylib
-   rebuild; source changes must rebuild and republish/verify `fbios-latest`.
+4. Build/CI: local macOS/Theos `make clean && make`; or, because the workflow
+   is `workflow_dispatch`-only (a push does not build), use the repo helper
+   `python3 scripts/push_and_build.py --commit-message "Update tweak"` (it
+   cleans old runs, commits/pushes unless `--no-commit`, dispatches `build.yml`,
+   waits, and prints the dylib URL) or manually `git push origin main` then
+   `gh workflow run build.yml --ref main`, `gh run watch <id> --exit-status`.
+   Read failures with `gh run view <id> --log-failed`. Docs-only changes do
+   not need a dylib rebuild; source changes must rebuild and republish/verify
+   `fbios-latest`.
 5. Test/verify: the arm64 tweak is CI compile-verified, not device-tested here.
    On device, exercise on/off, play/reset, new pipes, reset/recreate, toggle
    combinations, kill/relaunch, orientation/background, and the minimized/dock
@@ -64,6 +67,11 @@ private/authorized.
   run artifact hash matched. The dylib is unsigned; intended for a
   jailbroken/rootless device with Substrate/ElleKit or a patched injected build
   of the user's own app.
+- Push helper: `scripts/push_and_build.py` (tracked; updated with `--repo`,
+  `--no-commit`, `--commit-message`). It cleans old runs, commits/pushes
+  unless `--no-commit`, dispatches `build.yml`, waits, and prints the dylib
+  URL. A push alone does not trigger the workflow; use the helper or
+  `gh workflow run build.yml --ref main`.
 - Nine toggles: No Pipes, God Mode, Infinite Score, High Score, Fly, Speed,
   Big Gap, Auto-flap, Freeze. Each captures/restores its changes; **Reset all**
   restores everything. Minimized state is a 164×40 docked bottom pill
@@ -170,7 +178,10 @@ pair and restores bases; Auto-flap sets `(0,220)` every 0.3 s; Freeze sets
   files `FlappyBirdIOS.mm Cheats.c`, ARC.
 - `.github/workflows/build.yml`: `workflow_dispatch` only, `macos-15`, Theos,
   ldid, `make`, artifact, `fbios-latest` upload/clobber. A push does not
-  build; trigger it explicitly.
+  build; trigger it explicitly with the helper or `gh workflow run`.
+- `scripts/push_and_build.py`: tracked push/build helper; cleans old runs,
+  commits/pushes (or `--no-commit`), dispatches, waits, prints the dylib URL.
+  Run from the repo clone; it passes `--repo` to `gh` commands.
 - `Cheats.c/.h` + `tests/test_cheats.c`: legacy 32-bit ARMv7 core/host tests;
   not wired into the arm64 path. Do not mix 1.2 offsets/hook into 4.5.
 - Icons: in-repo `assets/flaticon`/`FlaticonImages.h` with
@@ -218,10 +229,11 @@ button. Do not upgrade “compiles” to “works”.
 3. Implement minimally with snapshots/restores, new-node/reset coverage, a
    visible status/log, and shared-mechanic auditing. Avoid per-frame
    structural mutation and unverified hook addresses.
-4. Build/CI: local `make clean && make` if available, else
-   `gh workflow run build.yml --ref main`; watch/read failures; fix/push/rerun.
-   Docs-only commits do not need a dylib rebuild; source changes must rebuild
-   and verify `fbios-latest`.
+4. Build/CI: local `make clean && make` if available, else use the helper
+   `python3 scripts/push_and_build.py --commit-message "Update tweak"` (or
+   manual `git push origin main` + `gh workflow run build.yml --ref main`);
+   watch/read failures; fix/push/rerun. Docs-only commits do not need a dylib
+   rebuild; source changes must rebuild and verify `fbios-latest`.
 5. Test on device (or report the exact limits if no device): toggle matrix,
    play/reset/new pipes/combinations/kill-relaunch/orientation-background/
    dock. Send logs/status/sequence; update docs/skill.

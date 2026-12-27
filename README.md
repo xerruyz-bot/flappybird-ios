@@ -120,8 +120,32 @@ release asset is `fbios-latest` / `flappybird_ios.dylib` (286,872 bytes,
 sha256 `3b7805b2c0efddd5e5deae681ee00cd32167845c404b75e214268069d2c3f801`).
 The workflow is `workflow_dispatch`-only, so a push does not build; trigger it
 with `gh workflow run build.yml --ref main`. Docs-only commits do not change
-the dylib; source changes must rebuild and republish/verify the release. The
-dylib is unsigned; on a jailbroken/rootless device Substrate/ElleKit loads it.
+the dylib; source changes must rebuild and republish/verify the release.
+
+### Push and trigger the build
+
+A push alone does not start the workflow. From the repo clone, use the helper:
+
+```sh
+python3 scripts/push_and_build.py --commit-message "Update tweak"
+# options: --no-commit (clean tree), --ref main, --workflow build.yml,
+#          --wait 600, --repo xerruyz-bot/flappybird-ios
+```
+
+It cleans old runs, commits/pushes (unless `--no-commit`), dispatches
+`build.yml`, waits, and prints the dylib URL from `fbios-latest`. Manual
+equivalent:
+
+```sh
+git push origin main
+gh workflow run build.yml --ref main
+gh run list --workflow build.yml --limit 1 --json databaseId,url,conclusion
+gh run watch <id> --exit-status
+# failure: gh run view <id> --log-failed
+```
+
+The script deletes old runs by design; use the manual path to keep run history.
+The dylib is unsigned; on a jailbroken/rootless device Substrate/ElleKit loads it.
 
 ## Limits
 
