@@ -13,8 +13,8 @@ jobs:
 
       - name: Install Theos
         run: |
-          git clone --depth 1 https://github.com/theos/theos.git /opt/theos
-          echo "THEOS=/opt/theos" >> "$GITHUB_ENV"
+          git clone --depth 1 https://github.com/theos/theos.git "$HOME/theos"
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
 
       - name: Show SDK
         run: xcodebuild -sdk iphoneos -version || true
