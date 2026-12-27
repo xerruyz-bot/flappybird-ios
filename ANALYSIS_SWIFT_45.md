@@ -4,6 +4,12 @@ Target: `org.brandonplank.flappybird` 4.5, IPA
 `org.brandonplank.flappybird.ipa` from `xerruyz-bot/flappybird-ios`.
 IPA sha256: `76877101e96ffbcb2c1f39cce8c665de3645d0bf112834cb3956b49244463a32`.
 
+> Handoff: see [COMPLEX_REPORT.md](COMPLEX_REPORT.md) for the full build/CI,
+> verification-limit, stability-risk, and another-AI checklist, and
+> [skills/flappybird-tweak/SKILL.md](skills/flappybird-tweak/SKILL.md) for the
+> agent workflow (a copy of the report is in
+> `skills/flappybird-tweak/references/complex-report.md`).
+
 ## 1. What the IPA is
 
 * Mach-O arm64 executable, 895,488 bytes, `LC_ENCRYPTION_INFO_64` with

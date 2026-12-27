@@ -12,6 +12,15 @@ docked bottom pill (no floating circular button).
 > [ANALYSIS_SWIFT_45.md](ANALYSIS_SWIFT_45.md) for the recovered offsets and
 > the real vs display-only breakdown.
 
+## Reports and handoff
+
+* [COMPLEX_REPORT.md](COMPLEX_REPORT.md) — comprehensive handoff: target/binary
+  facts, dump evidence, cheat matrix, build/CI/release, verification limits,
+  stability risks, and a checklist for another AI.
+* [skills/flappybird-tweak/SKILL.md](skills/flappybird-tweak/SKILL.md) — Hermes
+  skill for this project; it carries a copy of the complex report in
+  `skills/flappybird-tweak/references/complex-report.md`.
+
 ## GUI behaviour
 
 * Minimized: a 164 x 40 docked pill at the bottom center (bird glyph, `XERX`,
@@ -106,6 +115,12 @@ infinite-score gating, high-score file round-trips, all-toggle reset, and gap
 detection. The arm64 tweak is compiled by GitHub Actions on `macos-15`; that is
 the real compile check for the Swift-path code (no iOS SDK in this Linux
 environment). CI publishes a `fbios-latest` release with the `.dylib`. The
+last verified build was run `52130809870` (green) for commit `9f553ad`; the
+release asset is `fbios-latest` / `flappybird_ios.dylib` (286,872 bytes,
+sha256 `3b7805b2c0efddd5e5deae681ee00cd32167845c404b75e214268069d2c3f801`).
+The workflow is `workflow_dispatch`-only, so a push does not build; trigger it
+with `gh workflow run build.yml --ref main`. Docs-only commits do not change
+the dylib; source changes must rebuild and republish/verify the release. The
 dylib is unsigned; on a jailbroken/rootless device Substrate/ElleKit loads it.
 
 ## Limits
@@ -133,6 +148,12 @@ dylib is unsigned; on a jailbroken/rootless device Substrate/ElleKit loads it.
   surface.
 * `ANALYSIS_SWIFT_45.md` — the 4.5 arm64 analysis: IPA metadata, symbols,
   offsets, cheat mapping, verification, limits.
+* `COMPLEX_REPORT.md` — comprehensive handoff: target/binary facts, dump
+  evidence, cheat matrix, build/CI/release, verification limits, stability
+  risks, and a checklist for another AI.
+* `skills/flappybird-tweak/SKILL.md` — Hermes skill for this project, with a
+  copy of the complex report in
+  `skills/flappybird-tweak/references/complex-report.md`.
 * `CHEATS_RESEARCH.md` — the 1.2 decompilation research and source links.
 * `design/mockup.html` — visual reference; `design/ICON_CREDITS.md` — Flaticon
   attribution.
