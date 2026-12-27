@@ -440,11 +440,24 @@ static void guiEnsure(void) {
     layoutChrome();
 }
 
+static BOOL g_autoShown = NO;
+
+static void ensureGui(void) {
+    if (g_window) {
+        if (g_window.hidden) {
+            g_window.hidden = NO;
+            [g_window makeKeyAndVisible];
+        }
+        return;
+    }
+    guiEnsure();
+}
+
 static void hooked_didBecomeActive(id self, SEL _cmd) {
     if (g_originalDidBecomeActive) {
         ((void (*)(id, SEL))g_originalDidBecomeActive)(self, _cmd);
     }
-    dispatch_async(dispatch_get_main_queue(), ^{ guiEnsure(); });
+    dispatch_async(dispatch_get_main_queue(), ^{ ensureGui(); });
 }
 
 static void installHook(void) {
@@ -459,7 +472,26 @@ static void installHook(void) {
     g_hookInstalled = YES;
 }
 
+static void scheduleHookRetry(void) {
+    static NSInteger attempts = 0;
+    if (g_hookInstalled || attempts >= 10) return;
+    attempts++;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
+                  dispatch_get_main_queue(), ^{
+        installHook();
+        scheduleHookRetry();
+    });
+}
+
 __attribute__((constructor))
 static void fbInstall(void) {
-    installHook();
+    dispatch_async(dispatch_get_main_queue(), ^{
+        installHook();
+        scheduleHookRetry();
+        ensureGui();
+        if (!g_autoShown) {
+            g_autoShown = YES;
+            showPanel();
+        }
+    });
 }
