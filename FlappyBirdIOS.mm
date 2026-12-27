@@ -644,9 +644,14 @@ static void setPipesActionSpeed(CGFloat speed) {
     SKNode *pipes = scene ? getPipesNode(scene) : nil;
     if (!pipes) return;
     for (SKNode *container in pipes.children) {
-        NSArray<SKAction *> *actions = container.actions;
-        if (actions.count == 0) continue;
-        SKAction *action = actions.firstObject;
+        SKAction *action = nil;
+        id actionsObj = [container valueForKey:@"actions"];
+        if ([actionsObj isKindOfClass:[NSArray class]] && ((NSArray *)actionsObj).count > 0)
+            action = ((NSArray *)actionsObj).firstObject;
+        if (!action) {
+            id single = [container valueForKey:@"action"];
+            if ([single isKindOfClass:[SKAction class]]) action = (SKAction *)single;
+        }
         if (!action) continue;
         BOOL hasPipe = NO;
         for (SKNode *child in container.children) {
@@ -1883,7 +1888,7 @@ static void installObservers(void) {
         SEL beginOrientationSel = NSSelectorFromString(@"beginGeneratingOrientationNotifications");
         UIDevice *device = [UIDevice currentDevice];
         if ([device respondsToSelector:beginOrientationSel])
-            [device performSelector:beginOrientationSel];
+            ((void (*)(id, SEL))objc_msgSend)(device, beginOrientationSel);
         [[NSNotificationCenter defaultCenter] addObserverForName:UIDeviceOrientationDidChangeNotification
                                                           object:nil
                                                            queue:[NSOperationQueue mainQueue]
