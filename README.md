@@ -1,14 +1,15 @@
 # flappybird-ios
 
-A Theos tweak for Flappy Bird with a floating “XERX” panel. Each toggle
-captures the value it changes and restores it when switched off; **Reset all**
-returns every captured value to the default. The panel is a bottom sheet with
-Flaticon icons, one-line explanations, an active-count pill, per-cheat progress
-bars, and an honest status line.
+A Theos tweak for Flappy Bird with a floating “XERX” panel. Nine toggles, each
+capturing/restoring what it changes; **Reset all** returns every captured value.
+The panel is a bottom sheet with Flaticon/inline icons, one-line explanations,
+an active-count pill, per-cheat progress bars, and an honest status line.
 
-> The current build is arm64 and uses the SpriteKit scene/score-label path. The
-> 32-bit ARMv7 cheat core (`Cheats.c`) is separate and is covered by host tests;
-> see “Two targets” below.
+> Current target: `org.brandonplank.flappybird` **4.5**, arm64 Swift/SpriteKit
+> (decrypted IPA, min iOS 16). The 32-bit ARMv7 `Cheats.c` is the legacy 1.2
+> core, covered by host tests but not the target of this IPA. See
+> [ANALYSIS_SWIFT_45.md](ANALYSIS_SWIFT_45.md) for the recovered offsets and
+> the real vs display-only breakdown.
 
 ## GUI behaviour
 
@@ -17,63 +18,67 @@ bars, and an honest status line.
   while the panel is open and is the only way back in when minimized.
 * Bottom sheet: 12 pt side margins, 22 pt corners, dark material (solid under
   Reduce Transparency), animated 2 pt green-free rainbow border, 1 pt rainbow
-  divider, hairline border, soft shadow. There is no top accent bar. Width is
-  screen-aware (max 420 pt, 280 pt floor); height is 382 pt by default and
-  resizes to a 620 pt maximum, clamped to the available screen.
-* Header: 36 pt bird mark, 20 pt animated glitch “XERX” title, subtitle,
-  status pill (“N active”/“idle”), and a minimize button. The title has a
-  red/cyan glitch slice plus a slow hue/pulse; motion is instant under Reduce
-  Motion.
-* Four 58 pt rows: 34 pt icon tile with a 22 pt Flaticon glyph, 14 pt name,
-  10.5 pt explanation, 8 pt state dot, 60 pt switch, and a 4 pt rainbow
-  progress track at the bottom that sweeps left-to-right while the cheat is on.
-  Active rows get a teal tint and a light icon; off rows hide the progress bar.
+  divider, hairline border, soft shadow. Width is screen-aware (max 420 pt,
+  280 pt floor); height is 572 pt by default and resizes to a 620 pt maximum,
+  clamped to the available screen.
+* Header: 36 pt bird mark, 20 pt animated glitch “XERX” title, status pill
+  (“N active”/“idle”), and a minimize button. The title has a red/cyan glitch
+  slice plus a slow hue/pulse; motion is instant under Reduce Motion.
+* Nine 48 pt rows: 34 pt icon tile, 14 pt name, 10.5 pt explanation, 8 pt state
+  dot, 60 pt switch, and a 4 pt rainbow progress track at the bottom that
+  sweeps left-to-right while the cheat is on. Active rows get a teal tint and a
+  light icon; off rows hide the progress bar.
 * Footer: “Reset all” and a two-line status line (green = restored, cyan = on,
   amber = hook required, red = write failure).
-* Resize handle: a 30 pt round lower-right grip with a yellow triangle. Hold and
-  drag to resize the panel; the handle stays pinned to the bottom-right corner
-  and the panel clamps to 280–420 x 382–620 pt (or the smaller screen limit).
+* Resize handle: a 30 pt round lower-right grip with a yellow triangle. The
+  panel clamps to 280–420 x 572–620 pt (or the smaller screen limit).
 * Open/close use a damped spring (instant under Reduce Motion) and a light
   haptic. Toggles persist under the `fbios.*` keys.
-* A 0.5 s sync timer only discovers new pipe nodes (new rounds) and refreshes
-  the score label. It does **not** rewrite existing physics bodies or assets.
+* A 0.5 s discovery sync adds new physics nodes (pipes in later rounds) and
+  re-applies the current toggles. A 0.1 s advanced tick writes the fly/speed/
+  gap/freeze state. Neither replaces physics bodies or rewrites assets.
 
 ## Cheats and restore behaviour
 
 | Toggle | Active behaviour | Off / reset behaviour |
 | --- | --- | --- |
-| No Pipes | Hides detected pipe nodes and clears their collision masks | Restores each node’s original `hidden` and collision mask; new nodes continue to be tracked |
-| God Mode | Clears collision masks on detected pipes; repairs game-over state for the frame | Restores masks; if the bird is inside a pipe body, reseeds a valid formation ahead of the bird |
-| Infinite Score | Pins the score label to `INF` in the arm64 SpriteKit path (display only) | Restores the captured label text. The legacy 32-bit core increments the engine score instead |
-| High Score | Writes `score.dat` (int32 best, plays) and `NSUserDefaults` `bestScore`, stores originals | Restores both the file and defaults to the captured originals |
+| No Pipes | Hides pipe halves **and** score triggers (physics categories 4/8) and clears their collision masks. Hiding the triggers also stops scoring. | Restores each node’s original `hidden` and collision mask; new nodes are tracked. |
+| God Mode | Clears collision masks on every discovered physics node (bird, ground, pipes, triggers). Contact masks stay, so scoring still works. | Restores all masks. |
+| Infinite Score | Writes the real Int64 score at `GameScene+0x08` to 2,000,000,000 every 0.1 s and sets the score label to `INF`. `handleScore` keeps incrementing; re-pinning prevents overflow and feeds the result board/high score. | Restores the captured score and label. |
+| High Score | Writes `INT32_MAX` to `NSUserDefaults` key `"bestScore"` (the key `ResultBoard.setBestScore:` uses); legacy `score.dat` snapshot kept for compatibility. | Restores both the defaults and the file. |
+| Fly | Every 0.1 s sets the bird’s `physicsBody.velocity` to `(0, 320)` using the bird at `GameScene+0x0e0`. | Stops writing; physics takes over. |
+| Speed | Every 0.1 s subtracts 10 pt from the `pipes` container’s `position.x` (`GameScene+0x0d8`), additive to the game’s scroll. | Stops subtracting. |
+| Big Gap | Discovers pipe-pair containers under `pipes`; each pair has two category-4 sprites. Captures local positions, shifts upper +26 / lower −26, appends new pairs, preserves existing bases. | Restores base positions and clears the pair list. |
+| Auto-flap | Every 0.3 s (3rd 0.1 s tick) sets the bird’s velocity to `(0, 220)`. | Stops writing. |
+| Freeze | Sets `SKScene.isPaused = YES`; restores the previous value on off. | Restores `isPaused`. |
 
-**What is real vs display-only:** the arm64 build can really hide/clear pipes
-and pin a visible score label, but it does not rewrite the game’s internal
-score, physics, or fly/speed/gap logic. God Mode covers pipe collisions, not
-the ground or every other body. High Score only works if the target app reads
-the same `score.dat`/defaults keys. If no pipe nodes or score label are found,
-the status line says “hook required” instead of pretending the toggle worked.
-The legacy `Cheats.c` core has real 1.2 engine cheats (including per-frame
-infinite score and collision repair) but is not wired into the arm64 build; it
-needs a verified `game_frame` hook for a specific IPA. See
-[CHEATS_RESEARCH.md](CHEATS_RESEARCH.md) for the current research, source
-links, and the 1.2 file/edit methods.
-
-No cheat rewrites `atlas.txt` at runtime. The old patcher only matched
-three-field lines while the real file has seven fields, so it was a no-op that
-rewrote the bundle; the scene path replaces it.
+**What is real vs display-only:** all nine act on the real 4.5 runtime — node
+visibility/collision masks, the actual Int64 score, `NSUserDefaults`, physics
+velocity, the pipes container position, and the scene pause flag. The legacy
+`Cheats.c` 1.2 core also has real engine cheats but is not wired into the arm64
+build. The arm64 offsets are from this exact 4.5 binary; an app update can
+change Swift layout. Fly/Speed/Big Gap use 0.1 s writes and are not device-tested
+in this environment: if the game overwrites bird velocity or the pipes position
+every frame, they need the scene `update` hook instead. The score label is found
+by scanning for the topmost numeric label above mid-screen; the internal score
+is correct regardless. No Pipes hides the score triggers, so it scores 0; God
+Mode leaves contact masks, so it still scores. If the backend is not ready the
+status says “hook required” instead of pretending a toggle worked. See
+[ANALYSIS_SWIFT_45.md](ANALYSIS_SWIFT_45.md) for offsets, verification and
+limits.
 
 ## Two targets
 
-* **SpriteKit mod (current arm64 build):** the panel manages `SKSpriteNode`
-  pipes and the numeric score label. This is the path that loads in the current
-  build and the one the UI toggles drive.
-* **Legacy 1.2 ARMv7/ARMv7s (OpenGL ES 2):** `Cheats.c` implements the same
-  four cheats against the reconstructed `Game`/atlas structs (`game_frame` at
-  0x10b18 ARMv7 / 0x10ba0 ARMv7s, `engine_schedule` at 0xe754). It is a pure
-  C core with pre/post frame hooks and `score.dat` persistence. A device build
-  must install the `game_frame` hook after verifying the instruction signature
-  for the exact IPA; do not hook an unverified address.
+* **4.5 arm64 Swift/SpriteKit (current):** the panel manages `SKSpriteNode`
+  pipes/triggers, the `GameScene` score/bird/pipes offsets, `NSUserDefaults`,
+  and the scene pause. This is the path that loads in the current build.
+* **Legacy 1.2 ARMv7/ARMv7s (OpenGL ES 2):** `Cheats.c` implements no pipes,
+  god mode, infinite score and high score against the reconstructed
+  `Game`/atlas structs (`game_frame` at 0x10b18 ARMv7 / 0x10ba0 ARMv7s,
+  `engine_schedule` at 0xe754). It is a pure C core with pre/post frame hooks
+  and `score.dat` persistence. A device build must install the `game_frame`
+  hook after verifying the instruction signature for the exact IPA; do not hook
+  an unverified address. It is not the target of the 4.5 IPA.
 
 ## Build and test
 
@@ -84,7 +89,7 @@ make clean
 make
 ```
 
-Host tests for the 32-bit cheat core (no Xcode needed; needs a 32-bit compiler):
+Host tests for the 32-bit legacy core (no Xcode needed; needs a 32-bit compiler):
 
 ```sh
 gcc-13 -m32 -std=c11 -Wall -Wextra -O2 -I. \
@@ -92,42 +97,42 @@ gcc-13 -m32 -std=c11 -Wall -Wextra -O2 -I. \
 /tmp/test_cheats
 ```
 
-The tests cover: no-pipe freezing and reseed, god-mode collision repair and
-disable, infinite-score gating on title/game-over, high-score file round-trips
-(including repeated enable/disable), all-toggle reset, and gap detection.
-
-CI builds on `macos-15` and publishes a `fbios-latest` release with the
-`.dylib` (`.github/workflows/build.yml`). The dylib is unsigned; on a
-jailbroken/rootless device Substrate/ElleKit loads it, no code signing needed.
+The legacy tests cover no-pipe freezing/reseed, god-mode repair/disable,
+infinite-score gating, high-score file round-trips, all-toggle reset, and gap
+detection. The arm64 tweak is compiled by GitHub Actions on `macos-15`; that is
+the real compile check for the Swift-path code (no iOS SDK in this Linux
+environment). CI publishes a `fbios-latest` release with the `.dylib`. The
+dylib is unsigned; on a jailbroken/rootless device Substrate/ElleKit loads it.
 
 ## Limits
 
 * The tweak must be injected into an app you own or are authorized to modify
   (jailbreak/rootless, or a patched build of your own copy).
-* The SpriteKit path assumes pipe nodes are identifiable by name containing
-  “Pipe” or physics category bit 4. If the target uses a different naming
-  scheme, the panel reports “hook required” rather than guessing.
+* The SpriteKit path assumes the 4.5 offsets and pipe/score-trigger physics
+  categories (4/8). If the target changes, the panel may write the wrong memory
+  or report “hook required”; re-run the analysis for a new build.
+* Fly/Speed/Big Gap are timer/velocity/position based; a game that overwrites
+  those values every frame can defeat them. Freeze, No Pipes, God Mode, Infinite
+  Score and High Score act on properties/masks that are not frame-rewritten.
 * File writes require a writable app container; on a stock read-only bundle the
-  status line reports the failure and the in-memory original remains.
+  status reports the failure and the in-memory original remains.
 * This is not a DRM/payment bypass and does not touch other apps.
 * The legacy 1.2 build is 32-bit and will not launch on iOS 14+; the arm64
-  build is for the SpriteKit mod target.
+  build is for the 4.5 Swift target.
 
-## Design
+## Design and research
 
-See `DESIGN.md` for the design research, layout, states, the force-close
-analysis, and the full cheat surface from the 1.2 decompilation. See
-`design/mockup.html` for the visual reference and `design/ICON_CREDITS.md` for
-the Flaticon attribution.
-
-## Research notes
-
-* Matching reconstruction: `6a6179/flappy-bird-decomp` (181 functions,
-  ARMv7/ARMv7s, byte-for-byte `__text`), including `gameplay.c`,
-  `renderer_atlas.c`, `view.m` (`score.dat`), and the assembly listings used
-  for the hook offsets.
+* `DESIGN.md` — layout, states, force-close analysis, and the full 1.2 cheat
+  surface.
+* `ANALYSIS_SWIFT_45.md` — the 4.5 arm64 analysis: IPA metadata, symbols,
+  offsets, cheat mapping, verification, limits.
+* `CHEATS_RESEARCH.md` — the 1.2 decompilation research and source links.
+* `design/mockup.html` — visual reference; `design/ICON_CREDITS.md` — Flaticon
+  attribution.
+* Matching reconstruction: `6a6179/flappy-bird-decomp` (181 functions, ARMv7/
+  ARMv7s, byte-for-byte `__text`), including `gameplay.c`,
+  `renderer_atlas.c`, `view.m` (`score.dat`), and the assembly listings used for
+  the 1.2 hook offsets.
 * `score.dat` is two native int32 values: `best`, `plays` (`view.m`).
 * `atlas.txt` records are `name width height u v du dv` (seven fields), not
   three-field positions.
-* Prior art for Theos tweaks against this game exists (e.g. FlappyHats for
-  iOS 6), which confirms the tweak/deb route for the legacy build.
