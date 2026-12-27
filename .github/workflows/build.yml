@@ -24,6 +24,9 @@ jobs:
       - name: Show SDK
         run: xcodebuild -sdk iphoneos -version || true
 
+      - name: Install ldid
+        run: brew install ldid
+
       - name: Build dylib
         run: |
           make -j"$(sysctl -n hw.ncpu)"
