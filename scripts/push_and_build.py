@@ -4,17 +4,60 @@
 Order: delete/cancel previous runs for the workflow, commit/push (unless
 --no-commit), dispatch a single build, then poll that build and print its
 dylib asset URL. Run from the repo clone; --repo is passed to gh commands.
+
+Authentication: set GH_TOKEN/GITHUB_TOKEN, set GH_TOKEN_FILE to a local
+token file, or run `gh auth login`. Do not commit a token or put it in this
+file. Prefer `gh auth login` so the token stays in the OS credential store.
 """
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
 
 
-def run(*args, check=True):
-    return subprocess.run(args, check=check, capture_output=True, text=True)
+def gh_env():
+    """Pass a token to gh without hardcoding it in this file.
+
+    Use GH_TOKEN/GITHUB_TOKEN, or GH_TOKEN_FILE pointing to a local file.
+    Prefer `gh auth login` so the token stays in the OS credential store.
+    """
+    env = os.environ.copy()
+    token = env.get("GH_TOKEN") or env.get("GITHUB_TOKEN")
+    if not token:
+        token_file = env.get("GH_TOKEN_FILE")
+        if token_file:
+            try:
+                with open(token_file, "r", encoding="utf-8") as f:
+                    token = f.read().strip()
+            except OSError as exc:
+                print(f"error: cannot read GH_TOKEN_FILE {token_file}: {exc}",
+                      file=sys.stderr)
+    if token:
+        env["GH_TOKEN"] = token
+    return env
+
+
+def run(*args, check=True, env=None):
+    return subprocess.run(args, check=check, capture_output=True, text=True,
+                         env=env or gh_env())
+
+
+def require_gh_auth():
+    try:
+        p = subprocess.run(["gh", "auth", "status"], capture_output=True, text=True,
+                           env=gh_env())
+    except FileNotFoundError:
+        print("error: gh not found; install GitHub CLI", file=sys.stderr)
+        return False
+    if p.returncode != 0:
+        print("error: gh is not authenticated.", file=sys.stderr)
+        print("Set GH_TOKEN/GITHUB_TOKEN in the environment or run `gh auth login`.",
+              file=sys.stderr)
+        return False
+    return True
 
 
 def clean_runs(workflow, ref, repo, limit=100):
@@ -43,6 +86,9 @@ def main():
     ap.add_argument("--no-commit", action="store_true",
                     help="push the current tree without committing (must be clean)")
     args = ap.parse_args()
+
+    if not require_gh_auth():
+        return 2
 
     clean_runs(args.workflow, args.ref, args.repo)
 
